@@ -1,0 +1,550 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const gpus = pricingData.gpus;
+const defaultGpu = gpus.find((g) => g.id === 'a100-80gb') ?? gpus[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why is QLoRA slower in tokens/sec than 16-bit LoRA on the same GPU?',
+    answer:
+      '4-bit QLoRA dequantizes NF4 base weights on the fly into BF16 during forward and backward passes, adding compute overhead that reduces token throughput by roughly 20–30%. Its huge advantage is cutting base model VRAM by ~70% so larger models fit on cheaper GPUs.',
+  },
+  {
+    question: 'How much VRAM do I need for 7B vs 70B LoRA and QLoRA fine-tuning?',
+    answer:
+      'A 7B–8B model needs roughly 12 GB VRAM for 4-bit QLoRA and 22 GB for 16-bit LoRA. A 70B model requires ~46 GB VRAM for QLoRA (fitting on an L40S 48GB or A100 80GB) and ~160 GB for full 16-bit LoRA across multi-GPU nodes.',
+  },
+  {
+    question: 'How many epochs should I budget for instruction or domain fine-tuning?',
+    answer:
+      'Most supervised fine-tuning (SFT) runs converge in 2 to 4 epochs. Exceeding 4 epochs on narrow datasets often causes memorization and catastrophic forgetting, so start with 2–3 epochs and evaluate validation loss before scaling.',
+  },
+  {
+    question: 'Does multi-GPU data parallelism scale training throughput linearly?',
+    answer:
+      'Multi-GPU DDP/FSDP adds gradient all-reduce communication overhead between GPUs. This calculator applies a realistic 90% scaling efficiency factor whenever you select 2 or more GPUs.',
+  },
+];
+---
+
+<CalculatorLayout slug="lora-qlora-finetuning-cost" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="sm:col-span-2 min-w-0">
+        <label for="gpu-select" class="calc-label">Training GPU</label>
+        <select id="gpu-select" class="w-full px-3 py-2 text-sm">
+          {
+            gpus.map((gpu) => (
+              <option value={gpu.id} selected={gpu.id === defaultGpu.id}>
+                {gpu.name} — {gpu.vramGB}GB VRAM · ${gpu.cloudOnDemandHourly.toFixed(2)}/hr
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="tuning-method" class="calc-label">Tuning Method</label>
+        <select id="tuning-method" class="w-full px-3 py-2 text-sm">
+          <option value="qlora" selected>QLoRA (4-bit NF4 Base)</option>
+          <option value="lora">LoRA (16-bit BF16 Base)</option>
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="model-scale" class="calc-label">Base Model Scale</label>
+        <select id="model-scale" class="w-full px-3 py-2 text-sm">
+          <option value="7b" selected>7B–8B Parameters</option>
+          <option value="70b">70B Parameters</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="calc-label mb-0">Dataset Size Input Mode</span>
+          <div class="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+            <button
+              type="button"
+              id="mode-tokens-btn"
+              class="rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer"
+            >
+              Total Tokens
+            </button>
+            <button
+              type="button"
+              id="mode-rows-btn"
+              class="rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              Rows &times; Avg Tokens
+            </button>
+          </div>
+        </div>
+
+        <div id="dataset-tokens-panel" class="min-w-0">
+          <label for="dataset-tokens" class="sr-only">Total Dataset Tokens</label>
+          <input
+            id="dataset-tokens"
+            type="number"
+            min="0"
+            max="5000000000"
+            step="100000"
+            value="10000000"
+            class="w-full px-3 py-2 text-sm"
+          />
+          <p class="mt-1 text-[11px] text-zinc-500">Default: 10,000,000 tokens (10M)</p>
+        </div>
+
+        <div id="dataset-rows-panel" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label for="dataset-rows" class="calc-label">Dataset Rows (Examples)</label>
+            <input
+              id="dataset-rows"
+              type="number"
+              min="0"
+              max="50000000"
+              step="1000"
+              value="20000"
+              class="w-full px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="min-w-0">
+            <label for="avg-tokens-row" class="calc-label">Avg Tokens / Row</label>
+            <input
+              id="avg-tokens-row"
+              type="number"
+              min="1"
+              max="131072"
+              step="32"
+              value="500"
+              class="w-full px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="epochs-input" class="calc-label">Training Epochs</label>
+        <input
+          id="epochs-input"
+          type="number"
+          min="1"
+          max="50"
+          step="1"
+          value="3"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="gpu-count" class="calc-label">GPU Count</label>
+        <input
+          id="gpu-count"
+          type="number"
+          min="1"
+          max="32"
+          step="1"
+          value="1"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-3">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <div>
+          <span class="text-xs font-semibold text-zinc-200">Custom Rate &amp; Throughput Override</span>
+          <p class="text-[11px] text-zinc-400">Override catalog GPU hourly rates and benchmark tokens/sec.</p>
+        </div>
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+        />
+      </label>
+
+      <div id="custom-rate-fields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800/80">
+        <div class="min-w-0">
+          <label for="custom-od-rate" class="calc-label">On-Demand ($/GPU-hr)</label>
+          <input
+            id="custom-od-rate"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value={defaultGpu.cloudOnDemandHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-spot-rate" class="calc-label">Spot ($/GPU-hr)</label>
+          <input
+            id="custom-spot-rate"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value={defaultGpu.cloudSpotHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-tok-sec" class="calc-label">Throughput (tok/s/GPU)</label>
+          <input
+            id="custom-tok-sec"
+            type="number"
+            min="1"
+            max="100000"
+            step="50"
+            value={defaultGpu.qloraTokPerSec7B}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-3">
+    <!-- Hero Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          Estimated Fine-Tuning Cost (On-Demand)
+        </span>
+        <span
+          id="vram-badge"
+          class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          VRAM Fits
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-ondemand-cost" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+          $0.00
+        </span>
+        <span id="res-spot-inline" class="text-xs font-medium text-cyan-400">
+          Spot: $0.00
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Training Duration</div>
+        <div id="res-wall-time" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0s</div>
+        <div id="res-gpu-hours" class="text-[11px] text-zinc-500 truncate">0.00 GPU-hrs</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Total Training Tokens</div>
+        <div id="res-total-tokens" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0</div>
+        <div id="res-throughput" class="text-[11px] text-zinc-500 truncate">0 tok/s cluster</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Spot Run Cost</div>
+        <div id="res-spot-cost" class="mt-0.5 text-base font-semibold text-cyan-300 truncate">$0.00</div>
+        <div id="res-spot-savings" class="text-[11px] text-zinc-500 truncate">Saves $0.00</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">VRAM Requirement</div>
+        <div id="res-vram-needed" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">12 GB</div>
+        <div id="res-vram-avail" class="text-[11px] text-zinc-500 truncate">of 80 GB available</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar -->
+    <div class="space-y-1.5 pt-0.5">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>Spot Cost vs On-Demand Savings</span>
+        <span id="res-cost-per-1m" class="font-mono text-zinc-300">$0.00 / 1M trained tok</span>
+      </div>
+      <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-spot-share" class="h-full bg-cyan-400 transition-all duration-200" style="width: 60%"></div>
+        <div id="bar-spot-discount" class="h-full bg-emerald-500/80 transition-all duration-200" style="width: 40%"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>Spot Compute</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Spot Savings vs On-Demand</span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Training time is derived from total processed tokens (dataset tokens multiplied by epochs) divided by the selected GPU's benchmark LoRA or QLoRA throughput. Multi-GPU setups apply a 90% distributed scaling factor.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>TotalTokens = DatasetTokens * Epochs</div>
+      <div>ClusterTokPerSec = GPUBenchmarkTokPerSec * GPUCount * (GPUCount &gt; 1 ? 0.90 : 1.0)</div>
+      <div>WallClockHours = TotalTokens / (ClusterTokPerSec * 3600)</div>
+      <div>BilledGPUHours = WallClockHours * GPUCount</div>
+      <div>OnDemandCost = BilledGPUHours * OnDemandHourlyRate</div>
+      <div>SpotCost = BilledGPUHours * SpotHourlyRate</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      VRAM estimates assume BF16/NF4 weights plus AdamW adapter states and moderate sequence-length activations (7B QLoRA ~12 GB, 7B LoRA ~22 GB, 70B QLoRA ~46 GB, 70B LoRA ~160 GB). If required VRAM exceeds available GPU memory, the partner card updates to recommend high-VRAM cloud GPUs.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatDuration,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+    setAffiliateTrigger,
+  } from '../../lib/math';
+
+  interface GpuItem {
+    id: string;
+    name: string;
+    vramGB: number;
+    cloudOnDemandHourly: number;
+    cloudSpotHourly: number;
+    loraTokPerSec7B: number;
+    qloraTokPerSec7B: number;
+    loraTokPerSec70B: number;
+    qloraTokPerSec70B: number;
+  }
+
+  const gpus = pricingData.gpus as GpuItem[];
+  const defaultGpu = gpus.find((g) => g.id === 'a100-80gb') ?? gpus[0];
+
+  const VRAM_REQUIREMENTS: Record<string, number> = {
+    '7b-qlora': 12,
+    '7b-lora': 22,
+    '70b-qlora': 46,
+    '70b-lora': 160,
+  };
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    method: 'qlora',
+    scale: '7b',
+    mode: 'tokens',
+    tokens: 10000000,
+    rows: 20000,
+    avgTok: 500,
+    epochs: 3,
+    gpus: 1,
+    custom: false,
+    odRate: defaultGpu.cloudOnDemandHourly,
+    spRate: defaultGpu.cloudSpotHourly,
+    tokSec: defaultGpu.qloraTokPerSec7B,
+  };
+
+  const gpuSelect = document.getElementById('gpu-select') as HTMLSelectElement;
+  const methodSelect = document.getElementById('tuning-method') as HTMLSelectElement;
+  const scaleSelect = document.getElementById('model-scale') as HTMLSelectElement;
+  const modeTokensBtn = document.getElementById('mode-tokens-btn') as HTMLButtonElement;
+  const modeRowsBtn = document.getElementById('mode-rows-btn') as HTMLButtonElement;
+  const tokensPanel = document.getElementById('dataset-tokens-panel') as HTMLElement;
+  const rowsPanel = document.getElementById('dataset-rows-panel') as HTMLElement;
+  const tokensInput = document.getElementById('dataset-tokens') as HTMLInputElement;
+  const rowsInput = document.getElementById('dataset-rows') as HTMLInputElement;
+  const avgTokInput = document.getElementById('avg-tokens-row') as HTMLInputElement;
+  const epochsInput = document.getElementById('epochs-input') as HTMLInputElement;
+  const gpuCountInput = document.getElementById('gpu-count') as HTMLInputElement;
+
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customFields = document.getElementById('custom-rate-fields') as HTMLElement;
+  const customOdInput = document.getElementById('custom-od-rate') as HTMLInputElement;
+  const customSpInput = document.getElementById('custom-spot-rate') as HTMLInputElement;
+  const customTokSecInput = document.getElementById('custom-tok-sec') as HTMLInputElement;
+
+  const vramBadge = document.getElementById('vram-badge') as HTMLElement;
+  const resOdCost = document.getElementById('res-ondemand-cost') as HTMLElement;
+  const resSpotInline = document.getElementById('res-spot-inline') as HTMLElement;
+  const resWallTime = document.getElementById('res-wall-time') as HTMLElement;
+  const resGpuHours = document.getElementById('res-gpu-hours') as HTMLElement;
+  const resTotalTokens = document.getElementById('res-total-tokens') as HTMLElement;
+  const resThroughput = document.getElementById('res-throughput') as HTMLElement;
+  const resSpotCost = document.getElementById('res-spot-cost') as HTMLElement;
+  const resSpotSavings = document.getElementById('res-spot-savings') as HTMLElement;
+  const resVramNeeded = document.getElementById('res-vram-needed') as HTMLElement;
+  const resVramAvail = document.getElementById('res-vram-avail') as HTMLElement;
+  const resCostPer1M = document.getElementById('res-cost-per-1m') as HTMLElement;
+  const barSpotShare = document.getElementById('bar-spot-share') as HTMLElement;
+  const barSpotDiscount = document.getElementById('bar-spot-discount') as HTMLElement;
+
+  let currentMode: 'tokens' | 'rows' = 'tokens';
+
+  function getSelectedGpu(): GpuItem {
+    return gpus.find((g) => g.id === gpuSelect.value) ?? defaultGpu;
+  }
+
+  function getBenchmarkTokSec(gpu: GpuItem, method: string, scale: string): number {
+    if (scale === '70b') {
+      return method === 'lora' ? gpu.loraTokPerSec70B : gpu.qloraTokPerSec70B;
+    }
+    return method === 'lora' ? gpu.loraTokPerSec7B : gpu.qloraTokPerSec7B;
+  }
+
+  function setDatasetMode(mode: 'tokens' | 'rows') {
+    currentMode = mode;
+    const isTokens = mode === 'tokens';
+    tokensPanel.classList.toggle('hidden', !isTokens);
+    rowsPanel.classList.toggle('hidden', isTokens);
+    modeTokensBtn.className = isTokens
+      ? 'rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer'
+      : 'rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer';
+    modeRowsBtn.className = !isTokens
+      ? 'rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer'
+      : 'rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer';
+  }
+
+  function syncCustomInputsFromSelection(force = false) {
+    const gpu = getSelectedGpu();
+    const bench = getBenchmarkTokSec(gpu, methodSelect.value, scaleSelect.value);
+    const isCustom = customToggle.checked;
+    customFields.classList.toggle('hidden', !isCustom);
+    if (!isCustom || force) {
+      customOdInput.value = String(gpu.cloudOnDemandHourly);
+      customSpInput.value = String(gpu.cloudSpotHourly);
+      customTokSecInput.value = String(bench);
+    }
+  }
+
+  function getState() {
+    const gpu = getSelectedGpu();
+    const method = methodSelect.value === 'lora' ? 'lora' : 'qlora';
+    const scale = scaleSelect.value === '70b' ? '70b' : '7b';
+    const bench = getBenchmarkTokSec(gpu, method, scale);
+    const custom = Boolean(customToggle.checked);
+    return {
+      gpu: gpu.id,
+      method,
+      scale,
+      mode: currentMode,
+      tokens: clampNonNeg(tokensInput.value, 0),
+      rows: clampNonNeg(rowsInput.value, 0),
+      avgTok: clampRange(avgTokInput.value, 1, 131072, 1),
+      epochs: clampRange(epochsInput.value, 1, 50, 1),
+      gpus: clampRange(gpuCountInput.value, 1, 32, 1),
+      custom,
+      odRate: custom ? clampNonNeg(customOdInput.value, 0) : gpu.cloudOnDemandHourly,
+      spRate: custom ? clampNonNeg(customSpInput.value, 0) : gpu.cloudSpotHourly,
+      tokSec: custom ? clampRange(customTokSecInput.value, 1, 100000, 1) : bench,
+    };
+  }
+
+  function update() {
+    const state = getState();
+    const gpu = getSelectedGpu();
+
+    const datasetTokens = state.mode === 'rows' ? state.rows * state.avgTok : state.tokens;
+    const totalTokens = datasetTokens * state.epochs;
+
+    const scalingEfficiency = state.gpus > 1 ? 0.9 : 1.0;
+    const clusterTokPerSec = state.tokSec * state.gpus * scalingEfficiency;
+    const wallSeconds = safeDiv(totalTokens, clusterTokPerSec, 0);
+    const wallHours = wallSeconds / 3600;
+    const billedGpuHours = wallHours * state.gpus;
+
+    const onDemandCost = billedGpuHours * state.odRate;
+    const spotCost = billedGpuHours * state.spRate;
+    const spotSavings = Math.max(0, onDemandCost - spotCost);
+    const costPer1M = safeDiv(onDemandCost, totalTokens / 1_000_000, 0);
+
+    const vramNeeded = VRAM_REQUIREMENTS[`${state.scale}-${state.method}`] ?? 12;
+    const vramAvailable = gpu.vramGB * state.gpus;
+    const vramExceeded = vramNeeded > vramAvailable;
+
+    resOdCost.textContent = formatCurrency(onDemandCost);
+    resSpotInline.textContent = `Spot: ${formatCurrency(spotCost)}`;
+    resWallTime.textContent = formatDuration(wallSeconds);
+    resGpuHours.textContent = `${billedGpuHours.toFixed(2)} GPU-hrs`;
+    resTotalTokens.textContent = formatCompact(totalTokens, 1);
+    resThroughput.textContent = `${formatCompact(clusterTokPerSec, 1)} tok/s cluster`;
+    resSpotCost.textContent = formatCurrency(spotCost);
+    resSpotSavings.textContent = `Saves ${formatCurrency(spotSavings)}`;
+    resVramNeeded.textContent = `${vramNeeded} GB`;
+    resVramAvail.textContent = `of ${vramAvailable} GB available`;
+    resCostPer1M.textContent = `${formatCurrency(costPer1M)} / 1M trained tok`;
+
+    if (vramExceeded) {
+      vramBadge.textContent = `VRAM Exceeded (+${vramNeeded - vramAvailable} GB)`;
+      vramBadge.className =
+        'rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300';
+      setAffiliateTrigger('vram_exceeded');
+    } else if (vramNeeded / Math.max(vramAvailable, 1) > 0.85) {
+      vramBadge.textContent = 'VRAM Tight';
+      vramBadge.className =
+        'rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+      setAffiliateTrigger(null);
+    } else {
+      vramBadge.textContent = 'VRAM Fits';
+      vramBadge.className =
+        'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      setAffiliateTrigger(null);
+    }
+
+    const denom = Math.max(onDemandCost, spotCost, 0.0001);
+    const spotPct = onDemandCost === 0 && spotCost === 0 ? 0 : Math.min(100, safeDiv(spotCost, denom, 0) * 100);
+    const savePct = onDemandCost === 0 && spotCost === 0 ? 0 : Math.max(0, 100 - spotPct);
+    barSpotShare.style.width = `${spotPct.toFixed(2)}%`;
+    barSpotDiscount.style.width = `${savePct.toFixed(2)}%`;
+
+    writeQueryState(state);
+  }
+
+  const initial = readQueryState(DEFAULTS);
+  if (gpus.some((g) => g.id === initial.gpu)) gpuSelect.value = initial.gpu;
+  methodSelect.value = initial.method === 'lora' ? 'lora' : 'qlora';
+  scaleSelect.value = initial.scale === '70b' ? '70b' : '7b';
+  setDatasetMode(initial.mode === 'rows' ? 'rows' : 'tokens');
+  tokensInput.value = String(clampNonNeg(initial.tokens, DEFAULTS.tokens));
+  rowsInput.value = String(clampNonNeg(initial.rows, DEFAULTS.rows));
+  avgTokInput.value = String(clampRange(initial.avgTok, 1, 131072, DEFAULTS.avgTok));
+  epochsInput.value = String(clampRange(initial.epochs, 1, 50, DEFAULTS.epochs));
+  gpuCountInput.value = String(clampRange(initial.gpus, 1, 32, DEFAULTS.gpus));
+  customToggle.checked = Boolean(initial.custom);
+  syncCustomInputsFromSelection(false);
+  if (initial.custom) {
+    customOdInput.value = String(clampNonNeg(initial.odRate, DEFAULTS.odRate));
+    customSpInput.value = String(clampNonNeg(initial.spRate, DEFAULTS.spRate));
+    customTokSecInput.value = String(clampRange(initial.tokSec, 1, 100000, DEFAULTS.tokSec));
+  }
+
+  modeTokensBtn.addEventListener('click', () => {
+    setDatasetMode('tokens');
+    update();
+  });
+  modeRowsBtn.addEventListener('click', () => {
+    setDatasetMode('rows');
+    update();
+  });
+
+  [gpuSelect, methodSelect, scaleSelect].forEach((el) => {
+    el.addEventListener('change', () => {
+      if (!customToggle.checked) syncCustomInputsFromSelection(true);
+      update();
+    });
+  });
+
+  customToggle.addEventListener('change', () => {
+    syncCustomInputsFromSelection(false);
+    update();
+  });
+
+  [tokensInput, rowsInput, avgTokInput, epochsInput, gpuCountInput, customOdInput, customSpInput, customTokSecInput].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  bindShareButton(() => getState());
+  update();
+</script>

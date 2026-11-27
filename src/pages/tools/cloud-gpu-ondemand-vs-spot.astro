@@ -1,0 +1,436 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const gpus = pricingData.gpus;
+const defaultGpu = gpus.find((g) => g.id === 'h100-80gb') ?? gpus[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'When do cloud GPU Spot instances actually lose money compared to On-Demand?',
+    answer:
+      'Spot instances lose money when preemption restarts and lost work between checkpoints exceed the Spot discount percentage. If Spot is 38% cheaper than On-Demand, any combined preemption and fallback overhead above roughly 61% wipes out the price advantage.',
+  },
+  {
+    question: 'How should I estimate preemption and checkpoint restart overhead %?',
+    answer:
+      'Add the average compute lost between checkpoints (typically half your checkpoint interval multiplied by expected preemptions) plus container cold-start and model-reload time. Frequent checkpoints (every 15–30 minutes) usually keep overhead between 8% and 20%.',
+  },
+  {
+    question: 'Why include a Spot fallback and persistent storage overhead?',
+    answer:
+      'Preemptible workers require durable network volumes or object storage for checkpoints, plus occasional fallback to higher-cost instances to hit deadlines. Factoring in that fixed storage or fallback buffer prevents overestimating Spot savings.',
+  },
+  {
+    question: 'Are multi-GPU training jobs safe to run on Spot nodes?',
+    answer:
+      'Distributed jobs with tight NCCL all-reduce coupling restart all nodes when one Spot GPU is reclaimed unless you use elastic orchestration. Single-GPU inference, batch evals, and checkpointed LoRA runs tolerate Spot interruptions much more cleanly.',
+  },
+];
+---
+
+<CalculatorLayout slug="cloud-gpu-ondemand-vs-spot" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="sm:col-span-2 min-w-0">
+        <label for="gpu-select" class="calc-label">Cloud GPU Instance</label>
+        <select id="gpu-select" class="w-full px-3 py-2 text-sm">
+          {
+            gpus.map((gpu) => (
+              <option value={gpu.id} selected={gpu.id === defaultGpu.id}>
+                {gpu.name} — ${gpu.cloudOnDemandHourly.toFixed(2)}/hr On-Demand · ${gpu.cloudSpotHourly.toFixed(2)}/hr Spot
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="gpu-count" class="calc-label">GPU Count</label>
+        <input
+          id="gpu-count"
+          type="number"
+          min="1"
+          max="128"
+          step="1"
+          value="4"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="workload-hours" class="calc-label">Net Workload Duration (Hours)</label>
+        <input
+          id="workload-hours"
+          type="number"
+          min="0"
+          max="10000"
+          step="1"
+          value="120"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label for="overhead-pct" class="calc-label mb-0">Preemption &amp; Restart Overhead (%)</label>
+          <span id="overhead-pct-readout" class="text-xs font-mono text-emerald-400 tabular-nums">15%</span>
+        </div>
+        <input
+          id="overhead-pct"
+          type="range"
+          min="0"
+          max="150"
+          step="1"
+          value="15"
+          class="w-full"
+        />
+        <div class="mt-1 flex justify-between text-[10px] text-zinc-500 font-mono">
+          <span>0% (No loss)</span>
+          <span>50%</span>
+          <span>150% (Heavy churn)</span>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="fallback-storage-usd" class="calc-label">Spot Storage &amp; Fallback Buffer ($)</label>
+        <input
+          id="fallback-storage-usd"
+          type="number"
+          min="0"
+          max="100000"
+          step="5"
+          value="25"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-3">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <div>
+          <span class="text-xs font-semibold text-zinc-200">Custom Rate Override</span>
+          <p class="text-[11px] text-zinc-400">Override catalog hourly GPU rates with your negotiated cloud quote.</p>
+        </div>
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+        />
+      </label>
+
+      <div id="custom-rate-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800/80">
+        <div class="min-w-0">
+          <label for="custom-ondemand-rate" class="calc-label">Custom On-Demand ($/GPU-hr)</label>
+          <input
+            id="custom-ondemand-rate"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value={defaultGpu.cloudOnDemandHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-spot-rate" class="calc-label">Custom Spot ($/GPU-hr)</label>
+          <input
+            id="custom-spot-rate"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value={defaultGpu.cloudSpotHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-3">
+    <!-- Hero Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          Net Spot Savings
+        </span>
+        <span
+          id="spot-verdict-badge"
+          class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Spot Wins
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-net-savings" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+          $0.00
+        </span>
+        <span id="res-savings-pct" class="text-sm font-semibold text-cyan-400">
+          0.0%
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Effective Spot Total</div>
+        <div id="res-spot-total" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">$0.00</div>
+        <div id="res-effective-spot-hr" class="text-[11px] text-zinc-500 truncate">$0.00/GPU-hr eff.</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">On-Demand Total</div>
+        <div id="res-ondemand-total" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">$0.00</div>
+        <div id="res-ondemand-hr" class="text-[11px] text-zinc-500 truncate">$0.00/GPU-hr</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Break-Even Overhead</div>
+        <div id="res-breakeven-pct" class="mt-0.5 text-base font-semibold text-cyan-300 truncate">0.0%</div>
+        <div class="text-[11px] text-zinc-500 truncate">Max tolerable waste</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Preemption Penalty</div>
+        <div id="res-preemption-cost" class="mt-0.5 text-base font-semibold text-amber-300 truncate">$0.00</div>
+        <div id="res-billed-gpu-hours" class="text-[11px] text-zinc-500 truncate">0 GPU-hrs billed</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar -->
+    <div class="space-y-1.5 pt-0.5">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>Cost Structure vs On-Demand Baseline</span>
+        <span id="res-bar-caption" class="font-mono text-zinc-300">100%</span>
+      </div>
+      <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-spot-base" class="h-full bg-cyan-400 transition-all duration-200" style="width: 50%"></div>
+        <div id="bar-spot-overhead" class="h-full bg-amber-400 transition-all duration-200" style="width: 10%"></div>
+        <div id="bar-spot-storage" class="h-full bg-indigo-400 transition-all duration-200" style="width: 5%"></div>
+        <div id="bar-net-savings" class="h-full bg-emerald-500/80 transition-all duration-200" style="width: 35%"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>Base Spot</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Restart Tax</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-indigo-400"></span>Storage/Fallback</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Savings</span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      This calculator compares guaranteed On-Demand GPU billing against effective Spot billing after adjusting for lost compute between checkpoints, cold-start recovery time, and persistent storage overhead.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>OnDemandTotal = GPUCount * NetHours * OnDemandHourlyRate</div>
+      <div>SpotComputeBase = GPUCount * NetHours * SpotHourlyRate</div>
+      <div>PreemptionPenalty = SpotComputeBase * (OverheadPct / 100)</div>
+      <div>EffectiveSpotTotal = GPUCount * NetHours * (1 + OverheadPct / 100) * SpotHourlyRate + StorageFallbackUSD</div>
+      <div>NetSavingsUSD = OnDemandTotal - EffectiveSpotTotal</div>
+      <div>BreakEvenOverheadPct = max(0, ((OnDemandTotal - SpotComputeBase - StorageFallbackUSD) / SpotComputeBase) * 100)</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      When Spot compute base is zero or exceeds On-Demand pricing, break-even overhead clamps cleanly to 0.0% to prevent division by zero.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface GpuItem {
+    id: string;
+    name: string;
+    cloudOnDemandHourly: number;
+    cloudSpotHourly: number;
+  }
+
+  const gpus = pricingData.gpus as GpuItem[];
+  const defaultGpu = gpus.find((g) => g.id === 'h100-80gb') ?? gpus[0];
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    gpus: 4,
+    hours: 120,
+    overhead: 15,
+    storage: 25,
+    custom: false,
+    odRate: defaultGpu.cloudOnDemandHourly,
+    spRate: defaultGpu.cloudSpotHourly,
+  };
+
+  const gpuSelect = document.getElementById('gpu-select') as HTMLSelectElement;
+  const gpuCountInput = document.getElementById('gpu-count') as HTMLInputElement;
+  const hoursInput = document.getElementById('workload-hours') as HTMLInputElement;
+  const overheadInput = document.getElementById('overhead-pct') as HTMLInputElement;
+  const overheadReadout = document.getElementById('overhead-pct-readout') as HTMLElement;
+  const storageInput = document.getElementById('fallback-storage-usd') as HTMLInputElement;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customFields = document.getElementById('custom-rate-fields') as HTMLElement;
+  const customOdInput = document.getElementById('custom-ondemand-rate') as HTMLInputElement;
+  const customSpInput = document.getElementById('custom-spot-rate') as HTMLInputElement;
+
+  const verdictBadge = document.getElementById('spot-verdict-badge') as HTMLElement;
+  const resNetSavings = document.getElementById('res-net-savings') as HTMLElement;
+  const resSavingsPct = document.getElementById('res-savings-pct') as HTMLElement;
+  const resSpotTotal = document.getElementById('res-spot-total') as HTMLElement;
+  const resEffectiveSpotHr = document.getElementById('res-effective-spot-hr') as HTMLElement;
+  const resOdTotal = document.getElementById('res-ondemand-total') as HTMLElement;
+  const resOdHr = document.getElementById('res-ondemand-hr') as HTMLElement;
+  const resBreakEven = document.getElementById('res-breakeven-pct') as HTMLElement;
+  const resPreemptionCost = document.getElementById('res-preemption-cost') as HTMLElement;
+  const resBilledGpuHours = document.getElementById('res-billed-gpu-hours') as HTMLElement;
+  const resBarCaption = document.getElementById('res-bar-caption') as HTMLElement;
+
+  const barSpotBase = document.getElementById('bar-spot-base') as HTMLElement;
+  const barSpotOverhead = document.getElementById('bar-spot-overhead') as HTMLElement;
+  const barSpotStorage = document.getElementById('bar-spot-storage') as HTMLElement;
+  const barNetSavings = document.getElementById('bar-net-savings') as HTMLElement;
+
+  function getSelectedGpu(): GpuItem {
+    return gpus.find((g) => g.id === gpuSelect.value) ?? defaultGpu;
+  }
+
+  function getState() {
+    const selected = getSelectedGpu();
+    const custom = Boolean(customToggle.checked);
+    return {
+      gpu: selected.id,
+      gpus: clampRange(gpuCountInput.value, 1, 128, 1),
+      hours: clampNonNeg(hoursInput.value, 0),
+      overhead: clampRange(overheadInput.value, 0, 200, 0),
+      storage: clampNonNeg(storageInput.value, 0),
+      custom,
+      odRate: custom ? clampNonNeg(customOdInput.value, 0) : selected.cloudOnDemandHourly,
+      spRate: custom ? clampNonNeg(customSpInput.value, 0) : selected.cloudSpotHourly,
+    };
+  }
+
+  function syncCustomRateVisibility(syncInputsFromGpu = false) {
+    const selected = getSelectedGpu();
+    const isCustom = customToggle.checked;
+    customFields.classList.toggle('hidden', !isCustom);
+    if (!isCustom || syncInputsFromGpu) {
+      customOdInput.value = String(selected.cloudOnDemandHourly);
+      customSpInput.value = String(selected.cloudSpotHourly);
+    }
+  }
+
+  function update() {
+    const state = getState();
+    overheadReadout.textContent = `${formatNumber(state.overhead, 0)}%`;
+
+    const odTotal = state.gpus * state.hours * state.odRate;
+    const spotBase = state.gpus * state.hours * state.spRate;
+    const preemptionCost = spotBase * (state.overhead / 100);
+    const effectiveSpotTotal = state.gpus * state.hours * (1 + state.overhead / 100) * state.spRate + state.storage;
+
+    const netSavings = odTotal - effectiveSpotTotal;
+    const netSavingsPct = safeDiv(netSavings, odTotal, 0) * 100;
+    const breakEvenOverheadPct = Math.max(
+      0,
+      safeDiv(odTotal - spotBase - state.storage, spotBase, 0) * 100
+    );
+
+    const netGpuHours = state.gpus * state.hours;
+    const billedSpotGpuHours = netGpuHours * (1 + state.overhead / 100);
+    const effSpotHourly = safeDiv(effectiveSpotTotal, netGpuHours, 0);
+
+    resNetSavings.textContent = formatCurrency(netSavings);
+    resSavingsPct.textContent = `${netSavings >= 0 ? '+' : ''}${formatPercent(netSavingsPct, 1)}`;
+    resSpotTotal.textContent = formatCurrency(effectiveSpotTotal);
+    resEffectiveSpotHr.textContent = `${formatCurrency(effSpotHourly)}/GPU-hr eff.`;
+    resOdTotal.textContent = formatCurrency(odTotal);
+    resOdHr.textContent = `${formatCurrency(state.odRate)}/GPU-hr`;
+    resBreakEven.textContent = formatPercent(breakEvenOverheadPct, 1);
+    resPreemptionCost.textContent = formatCurrency(preemptionCost);
+    resBilledGpuHours.textContent = `${formatNumber(billedSpotGpuHours, 0)} GPU-hrs billed`;
+
+    if (netSavings > 0.01) {
+      verdictBadge.textContent = 'Spot Wins';
+      verdictBadge.className =
+        'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      resNetSavings.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400';
+    } else if (netSavings < -0.01) {
+      verdictBadge.textContent = 'On-Demand Wins';
+      verdictBadge.className =
+        'rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300';
+      resNetSavings.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-rose-400';
+    } else {
+      verdictBadge.textContent = 'Break-Even';
+      verdictBadge.className =
+        'rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300';
+      resNetSavings.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-cyan-300';
+    }
+
+    const barDenom = Math.max(odTotal, effectiveSpotTotal, 0.0001);
+    const wBase = odTotal === 0 && effectiveSpotTotal === 0 ? 0 : safeDiv(spotBase, barDenom, 0) * 100;
+    const wOver = odTotal === 0 && effectiveSpotTotal === 0 ? 0 : safeDiv(preemptionCost, barDenom, 0) * 100;
+    const wStor = odTotal === 0 && effectiveSpotTotal === 0 ? 0 : safeDiv(state.storage, barDenom, 0) * 100;
+    const wSave = netSavings > 0 ? safeDiv(netSavings, barDenom, 0) * 100 : 0;
+
+    barSpotBase.style.width = `${wBase.toFixed(2)}%`;
+    barSpotOverhead.style.width = `${wOver.toFixed(2)}%`;
+    barSpotStorage.style.width = `${wStor.toFixed(2)}%`;
+    barNetSavings.style.width = `${wSave.toFixed(2)}%`;
+
+    resBarCaption.textContent =
+      netSavings >= 0
+        ? `Spot = ${formatPercent(safeDiv(effectiveSpotTotal, Math.max(odTotal, 0.0001), 0) * 100, 0)} of On-Demand`
+        : `Spot = +${formatPercent(safeDiv(-netSavings, Math.max(odTotal, 0.0001), 0) * 100, 0)} over On-Demand`;
+
+    writeQueryState(state);
+  }
+
+  // Hydrate initial state from query string
+  const initial = readQueryState(DEFAULTS);
+  if (gpus.some((g) => g.id === initial.gpu)) {
+    gpuSelect.value = initial.gpu;
+  }
+  gpuCountInput.value = String(clampRange(initial.gpus, 1, 128, DEFAULTS.gpus));
+  hoursInput.value = String(clampNonNeg(initial.hours, DEFAULTS.hours));
+  overheadInput.value = String(clampRange(initial.overhead, 0, 200, DEFAULTS.overhead));
+  storageInput.value = String(clampNonNeg(initial.storage, DEFAULTS.storage));
+  customToggle.checked = Boolean(initial.custom);
+  syncCustomRateVisibility(false);
+  if (initial.custom) {
+    customOdInput.value = String(clampNonNeg(initial.odRate, DEFAULTS.odRate));
+    customSpInput.value = String(clampNonNeg(initial.spRate, DEFAULTS.spRate));
+  }
+
+  gpuSelect.addEventListener('change', () => {
+    if (!customToggle.checked) {
+      syncCustomRateVisibility(true);
+    }
+    update();
+  });
+
+  customToggle.addEventListener('change', () => {
+    syncCustomRateVisibility(false);
+    update();
+  });
+
+  [gpuCountInput, hoursInput, overheadInput, storageInput, customOdInput, customSpInput].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  bindShareButton(() => getState());
+  update();
+</script>

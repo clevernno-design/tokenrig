@@ -1,0 +1,416 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+  batchDiscountPct: m.batchDiscountPct,
+}));
+
+const defaultModelId = 'gpt-4.1';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'What is the trade-off when moving workloads to an LLM Batch API?',
+    answer:
+      'Batch APIs trade synchronous sub-second response times for a 24-hour asynchronous completion window in exchange for 25% to 50% lower input and output token rates, plus separate higher rate-limit pools.',
+  },
+  {
+    question: 'Which workloads are best suited for async Batch APIs?',
+    answer:
+      'Offline evaluations, nightly document classification, synthetic dataset generation, CRM enrichment, bulk translation, and embedding pre-processing are ideal candidates because users are not waiting live on a UI spinner.',
+  },
+  {
+    question: 'Do Batch APIs stack with Prompt Caching?',
+    answer:
+      'Provider billing rules vary: many platforms already price Batch API tokens at a 50% flat discount off standard rates and exclude batch jobs from separate prompt-cache discounts. Check your provider billing tier before assuming stacked discounts.',
+  },
+  {
+    question: 'Why include a retry overhead percentage for batch jobs?',
+    answer:
+      'Large async JSONL batches occasionally experience malformed JSON outputs, schema validation errors, or partial chunk timeouts that require re-submitting a small percentage of failed records.',
+  },
+];
+---
+
+<CalculatorLayout slug="batch-api-vs-realtime" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Model Selector -->
+    <div class="min-w-0">
+      <label for="model-select" class="calc-label">LLM Model</label>
+      <select id="model-select" class="w-full px-3 py-2 text-sm">
+        {
+          models.map((m) => (
+            <option value={m.id} selected={m.id === defaultModelId}>
+              {m.name} ({m.provider}) — {m.batchDiscountPct}% Batch Discount (${m.inputPer1M.toFixed(2)} / ${m.outputPer1M.toFixed(2)})
+            </option>
+          ))
+        }
+      </select>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate &amp; Batch Discount Override</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Real-Time Input $/1M</label>
+          <input id="custom-input-rate" type="number" min="0" step="0.01" value="2.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Real-Time Output $/1M</label>
+          <input id="custom-output-rate" type="number" min="0" step="0.01" value="8.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-discount-pct" class="calc-label">Batch Discount (%)</label>
+          <input id="custom-discount-pct" type="number" min="0" max="95" step="1" value="50" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Daily Batch Jobs & Token Sizes -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="daily-jobs" class="calc-label">Daily API Jobs</label>
+        <input id="daily-jobs" type="number" min="0" step="500" value="10000" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="input-tokens" class="calc-label">Avg Input Tokens / Job</label>
+        <input id="input-tokens" type="number" min="0" step="100" value="1800" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Avg Output Tokens / Job</label>
+        <input id="output-tokens" type="number" min="0" step="50" value="500" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Async Eligible Split & Retry Buffer -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="batch-pct-input" class="text-xs font-medium text-zinc-400">Async Batch-Eligible (%)</label>
+          <span id="batch-pct-badge" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">100%</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <input id="batch-pct-slider" type="range" min="0" max="100" step="1" value="100" class="flex-1 min-w-0" />
+          <input id="batch-pct-input" type="number" min="0" max="100" step="1" value="100" class="w-20 px-2.5 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="retry-pct" class="calc-label">Batch Retry Overhead (%)</label>
+        <input id="retry-pct" type="number" min="0" max="50" step="0.5" value="2" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <!-- Primary KPI Banner -->
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Total Annual Savings</span>
+        <span id="res-discount-badge" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-emerald-300 tabular-nums">
+          50% Batch Off
+        </span>
+      </div>
+      <div id="res-annual-savings" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        $0.00
+      </div>
+      <p id="res-savings-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        Monthly savings: $0.00/mo across 0 jobs/mo
+      </p>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Real-Time Monthly</div>
+        <div id="res-rt-monthly" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Batch Monthly</div>
+        <div id="res-batch-monthly" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Real-Time Annual</div>
+        <div id="res-rt-annual" class="mt-0.5 text-base font-semibold text-zinc-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Batch Annual</div>
+        <div id="res-batch-annual" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums">$0.00</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar + Legend (vs 100% Real-Time Baseline) -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Spend vs Real-Time Baseline (100%)</span>
+        <span id="res-net-cut" class="font-mono text-emerald-300 tabular-nums">0% net cut</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-batch" class="bg-cyan-400 transition-all duration-200" style="width: 45%"></div>
+        <div id="bar-sync" class="bg-amber-400 transition-all duration-200" style="width: 5%"></div>
+        <div id="bar-saved" class="bg-emerald-500/80 transition-all duration-200" style="width: 50%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Async <strong id="leg-batch" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Sync <strong id="leg-sync" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Saved <strong id="leg-saved" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      Real-time monthly cost is calculated over 30 days (<code>Jobs_mo = Daily_Jobs × 30</code>) at full synchronous input and output rates.
+      For the async-eligible portion <code>α</code>, token prices are multiplied by <code>(1 − Batch_Discount)</code> and adjusted for retry overhead <code>(1 + Retry_%)</code>.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      Batch_Monthly = RT_Monthly · [(1 − α) + α · (1 − Discount) · (1 + Retry)]
+    </div>
+    <p>
+      Annual savings equal <code>12 × (RealTime_Monthly − Batch_Monthly)</code>. Setting Async Batch-Eligible to 100% compares pure Batch API execution directly against synchronous inference.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="batch-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface BatchModel {
+    id: string;
+    name: string;
+    provider: string;
+    inputPer1M: number;
+    outputPer1M: number;
+    batchDiscountPct: number;
+  }
+
+  const dataEl = document.getElementById('batch-models-data');
+  const models: BatchModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as BatchModel[]) : [];
+  const modelMap = new Map(models.map((m) => [m.id, m]));
+
+  const modelSelect = document.getElementById('model-select') as HTMLSelectElement | null;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel') as HTMLElement | null;
+  const customInEl = document.getElementById('custom-input-rate') as HTMLInputElement | null;
+  const customOutEl = document.getElementById('custom-output-rate') as HTMLInputElement | null;
+  const customDiscEl = document.getElementById('custom-discount-pct') as HTMLInputElement | null;
+
+  const dailyJobsEl = document.getElementById('daily-jobs') as HTMLInputElement | null;
+  const inputTokEl = document.getElementById('input-tokens') as HTMLInputElement | null;
+  const outputTokEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+  const batchSlider = document.getElementById('batch-pct-slider') as HTMLInputElement | null;
+  const batchInput = document.getElementById('batch-pct-input') as HTMLInputElement | null;
+  const batchBadge = document.getElementById('batch-pct-badge');
+  const retryEl = document.getElementById('retry-pct') as HTMLInputElement | null;
+
+  const resAnnualSavings = document.getElementById('res-annual-savings');
+  const resDiscountBadge = document.getElementById('res-discount-badge');
+  const resSavingsSub = document.getElementById('res-savings-sub');
+  const resRtMonthly = document.getElementById('res-rt-monthly');
+  const resBatchMonthly = document.getElementById('res-batch-monthly');
+  const resRtAnnual = document.getElementById('res-rt-annual');
+  const resBatchAnnual = document.getElementById('res-batch-annual');
+  const resNetCut = document.getElementById('res-net-cut');
+
+  const barBatch = document.getElementById('bar-batch') as HTMLElement | null;
+  const barSync = document.getElementById('bar-sync') as HTMLElement | null;
+  const barSaved = document.getElementById('bar-saved') as HTMLElement | null;
+  const legBatch = document.getElementById('leg-batch');
+  const legSync = document.getElementById('leg-sync');
+  const legSaved = document.getElementById('leg-saved');
+
+  const defaults = {
+    model: 'gpt-4.1',
+    custom: false,
+    cin: 2.0,
+    cout: 8.0,
+    cdisc: 50,
+    jobs: 10000,
+    inTok: 1800,
+    outTok: 500,
+    batchPct: 100,
+    retry: 2,
+  };
+
+  function getSelectedModel(): BatchModel | undefined {
+    return modelMap.get(modelSelect?.value || defaults.model) ?? models[0];
+  }
+
+  function syncCustomFromModel() {
+    const m = getSelectedModel();
+    if (!m || !customInEl || !customOutEl || !customDiscEl) return;
+    customInEl.value = String(m.inputPer1M);
+    customOutEl.value = String(m.outputPer1M);
+    customDiscEl.value = String(m.batchDiscountPct);
+  }
+
+  function getState() {
+    return {
+      model: modelSelect?.value || defaults.model,
+      custom: Boolean(customToggle?.checked),
+      cin: clampNonNeg(customInEl?.value, defaults.cin),
+      cout: clampNonNeg(customOutEl?.value, defaults.cout),
+      cdisc: clampRange(customDiscEl?.value, 0, 95, defaults.cdisc),
+      jobs: clampNonNeg(dailyJobsEl?.value, defaults.jobs),
+      inTok: clampNonNeg(inputTokEl?.value, defaults.inTok),
+      outTok: clampNonNeg(outputTokEl?.value, defaults.outTok),
+      batchPct: clampRange(batchInput?.value, 0, 100, defaults.batchPct),
+      retry: clampRange(retryEl?.value, 0, 50, defaults.retry),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    if (modelSelect && modelMap.has(s.model)) modelSelect.value = s.model;
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (customInEl) customInEl.value = String(s.cin);
+    if (customOutEl) customOutEl.value = String(s.cout);
+    if (customDiscEl) customDiscEl.value = String(s.cdisc);
+    if (dailyJobsEl) dailyJobsEl.value = String(s.jobs);
+    if (inputTokEl) inputTokEl.value = String(s.inTok);
+    if (outputTokEl) outputTokEl.value = String(s.outTok);
+    const pct = clampRange(s.batchPct, 0, 100, defaults.batchPct);
+    if (batchInput) batchInput.value = String(pct);
+    if (batchSlider) batchSlider.value = String(pct);
+    if (retryEl) retryEl.value = String(s.retry);
+  }
+
+  function calculate() {
+    const s = getState();
+    const m = getSelectedModel();
+    const useCustom = s.custom;
+
+    const pIn = useCustom ? s.cin : (m?.inputPer1M ?? 0);
+    const pOut = useCustom ? s.cout : (m?.outputPer1M ?? 0);
+    const discPct = useCustom ? s.cdisc : (m?.batchDiscountPct ?? 50);
+
+    if (customPanel) customPanel.classList.toggle('hidden', !useCustom);
+    if (batchBadge) batchBadge.textContent = `${formatNumber(s.batchPct, 0)}%`;
+
+    const monthlyJobs = s.jobs * 30;
+    const rtJobCost = (s.inTok / 1_000_000) * pIn + (s.outTok / 1_000_000) * pOut;
+    const rtMonthly = monthlyJobs * rtJobCost;
+
+    const asyncShare = s.batchPct / 100;
+    const syncShare = 1 - asyncShare;
+    const discMult = 1 - discPct / 100;
+    const retryMult = 1 + s.retry / 100;
+
+    const asyncMonthly = rtMonthly * asyncShare * discMult * retryMult;
+    const syncMonthly = rtMonthly * syncShare;
+    const batchMonthly = asyncMonthly + syncMonthly;
+
+    const monthlySavings = rtMonthly - batchMonthly;
+    const annualSavings = monthlySavings * 12;
+    const rtAnnual = rtMonthly * 12;
+    const batchAnnual = batchMonthly * 12;
+    const netCutPct = safeDiv(monthlySavings, rtMonthly, 0) * 100;
+
+    if (resAnnualSavings) resAnnualSavings.textContent = formatCurrency(annualSavings);
+    if (resDiscountBadge) resDiscountBadge.textContent = `${formatNumber(discPct, 0)}% Batch Off`;
+    if (resSavingsSub) {
+      resSavingsSub.textContent = `Monthly savings: ${formatCurrency(monthlySavings)}/mo · ${formatCompact(monthlyJobs)} jobs/mo`;
+    }
+    if (resRtMonthly) resRtMonthly.textContent = formatCurrency(rtMonthly);
+    if (resBatchMonthly) resBatchMonthly.textContent = formatCurrency(batchMonthly);
+    if (resRtAnnual) resRtAnnual.textContent = formatCurrency(rtAnnual);
+    if (resBatchAnnual) resBatchAnnual.textContent = formatCurrency(batchAnnual);
+    if (resNetCut) resNetCut.textContent = `${formatPercent(netCutPct, 1)} net cut`;
+
+    const denom = Math.max(rtMonthly, batchMonthly);
+    const pAsync = safeDiv(asyncMonthly, denom, 0) * 100;
+    const pSync = safeDiv(syncMonthly, denom, 0) * 100;
+    const pSaved = safeDiv(Math.max(0, monthlySavings), denom, 0) * 100;
+
+    if (barBatch) barBatch.style.width = `${pAsync.toFixed(2)}%`;
+    if (barSync) barSync.style.width = `${pSync.toFixed(2)}%`;
+    if (barSaved) barSaved.style.width = `${pSaved.toFixed(2)}%`;
+    if (legBatch) legBatch.textContent = formatPercent(pAsync, 0);
+    if (legSync) legSync.textContent = formatPercent(pSync, 0);
+    if (legSaved) legSaved.textContent = formatPercent(pSaved, 0);
+  }
+
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  if (!initialState.custom) {
+    syncCustomFromModel();
+  }
+  calculate();
+
+  modelSelect?.addEventListener('change', () => {
+    if (!customToggle?.checked) syncCustomFromModel();
+    calculate();
+    writeQueryState(getState());
+  });
+
+  customToggle?.addEventListener('change', () => {
+    if (customToggle.checked && modelSelect?.value !== defaults.model) {
+      syncCustomFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  batchSlider?.addEventListener('input', () => {
+    if (batchInput && batchSlider) batchInput.value = batchSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+
+  batchInput?.addEventListener('input', () => {
+    if (batchSlider && batchInput) batchSlider.value = String(clampRange(batchInput.value, 0, 100, 100));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  [customInEl, customOutEl, customDiscEl, dailyJobsEl, inputTokEl, outputTokEl, retryEl].forEach((el) => {
+    el?.addEventListener('input', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+    el?.addEventListener('change', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  bindShareButton(() => getState());
+</script>

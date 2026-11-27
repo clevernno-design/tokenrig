@@ -1,0 +1,596 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  tier: m.tier,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+}));
+
+const defaultCustomIn = 0.25;
+const defaultCustomOut = 1.0;
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Does this token estimator send pasted text or code to any external server?',
+    answer:
+      'No. All character, word, line, and token estimations run 100% locally in your browser via JavaScript with zero network requests, making it safe for proprietary source code or sensitive documents.',
+  },
+  {
+    question: 'How accurate is the 4-characters-per-token heuristic?',
+    answer:
+      'For standard English prose, modern BPE tokenizers (o200k, cl100k, SentencePiece) average roughly 4 characters or 0.75 words per token. Dense JSON, minified code, or non-Latin scripts typically consume more tokens per character.',
+  },
+  {
+    question: 'Why does source code use more tokens per line than prose?',
+    answer:
+      'Code contains symbols, indentation, camelCase identifiers, and punctuation that tokenizers split into shorter subword fragments—averaging around 10 to 12 tokens per line across typical TypeScript or Python files.',
+  },
+  {
+    question: 'How can I compare my own local GPU cost against the 14 hosted API models?',
+    answer:
+      'Enable the Custom Rate Override toggle and enter your amortized local $/1M input and output rates (or enterprise negotiated API pricing). The ranking table immediately sorts your custom tier alongside all 14 hosted models.',
+  },
+];
+---
+
+<CalculatorLayout slug="local-token-cost-estimator" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Privacy Badge + 3 Input Mode Switcher -->
+    <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+      <div class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+        100% Private In-Browser · Zero Network Calls
+      </div>
+      <div role="tablist" aria-label="Token input mode" class="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+        <button type="button" data-mode-btn="text" class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer bg-emerald-500 text-zinc-950">
+          Paste Text
+        </button>
+        <button type="button" data-mode-btn="docs" class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer text-zinc-400 hover:text-zinc-200">
+          Words / PDF
+        </button>
+        <button type="button" data-mode-btn="code" class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer text-zinc-400 hover:text-zinc-200">
+          Code LOC
+        </button>
+      </div>
+    </div>
+
+    <!-- Mode 1: Paste Raw Text -->
+    <div id="mode-panel-text" class="space-y-2 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <label for="raw-text-input" class="font-medium text-zinc-300">Paste Prompt, Document, or JSON Payload</label>
+        <div class="flex items-center gap-3 font-mono tabular-nums text-[11px]">
+          <span>Chars: <strong id="cnt-chars" class="text-zinc-200">0</strong></span>
+          <span>Words: <strong id="cnt-words" class="text-zinc-200">0</strong></span>
+          <span>Lines: <strong id="cnt-lines" class="text-zinc-200">0</strong></span>
+        </div>
+      </div>
+      <textarea
+        id="raw-text-input"
+        rows="4"
+        placeholder="Paste raw text, system instructions, or JSON locally (never leaves your browser)..."
+        class="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500"
+      >Summarize this Q3 infrastructure telemetry report and extract all GPU utilization anomalies, cold-start latency spikes, and monthly cost outliers into a structured JSON action plan for engineering leadership.</textarea>
+    </div>
+
+    <!-- Mode 2: Words & PDF Pages Sliders -->
+    <div id="mode-panel-docs" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="words-input" class="text-xs font-medium text-zinc-400">Word Count (~1.33 tok/word)</label>
+          <span id="words-badge" class="text-xs font-mono text-emerald-400 tabular-nums">2,000</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="words-slider" type="range" min="0" max="50000" step="250" value="2000" class="flex-1 min-w-0" />
+          <input id="words-input" type="number" min="0" step="100" value="2000" class="w-24 px-2 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="pdf-input" class="text-xs font-medium text-zinc-400">PDF Pages (~450 tok/page)</label>
+          <span id="pdf-badge" class="text-xs font-mono text-cyan-400 tabular-nums">0</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="pdf-slider" type="range" min="0" max="500" step="1" value="0" class="flex-1 min-w-0" />
+          <input id="pdf-input" type="number" min="0" step="1" value="0" class="w-20 px-2 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 3: Code LOC Slider -->
+    <div id="mode-panel-code" class="hidden min-w-0">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <label for="loc-input" class="text-xs font-medium text-zinc-400">Source Code Lines of Code (~11 tok/line)</label>
+        <span id="loc-badge" class="text-xs font-mono text-emerald-400 tabular-nums">500 LOC</span>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <input id="loc-slider" type="range" min="0" max="20000" step="50" value="500" class="flex-1 min-w-0" />
+        <input id="loc-input" type="number" min="0" step="50" value="500" class="w-24 px-2.5 py-1.5 text-sm shrink-0" />
+      </div>
+    </div>
+
+    <!-- Output Tokens + Monthly Volume -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Expected Output Tokens / Request</label>
+        <input id="output-tokens" type="number" min="0" step="50" value="500" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="monthly-volume" class="calc-label">Monthly Volume (Requests / mo)</label>
+        <input id="monthly-volume" type="number" min="0" step="1000" value="25000" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate Override (Local GPU or Enterprise $/1M)</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Custom Input $/1M</label>
+          <input id="custom-input-rate" type="number" min="0" step="0.01" value={defaultCustomIn} class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Custom Output $/1M</label>
+          <input id="custom-output-rate" type="number" min="0" step="0.01" value={defaultCustomOut} class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Responsive 14-Model + Custom Ranking Table -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          Live Cost Ranking Across All 14 Models + Custom
+        </h2>
+        <span class="text-[11px] font-mono text-zinc-500">Sorted low &rarr; high</span>
+      </div>
+      <div class="overflow-x-auto min-w-0">
+        <table class="w-full text-left border-collapse text-xs tabular-nums min-w-[540px]">
+          <thead>
+            <tr class="border-b border-zinc-800 text-[11px] text-zinc-400">
+              <th class="py-1.5 pr-2 font-medium">#</th>
+              <th class="py-1.5 pr-3 font-medium">Model</th>
+              <th class="py-1.5 pr-3 font-medium text-right">In / Out ($/1M)</th>
+              <th class="py-1.5 pr-3 font-medium text-right">Per Run</th>
+              <th class="py-1.5 pr-3 font-medium text-right">Monthly</th>
+              <th class="py-1.5 font-medium w-28">Relative Bar</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-tbody" class="divide-y divide-zinc-800/70"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <!-- Primary KPI Banner -->
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Estimated Input Tokens / Req</span>
+        <span id="res-mode-badge" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-cyan-300">
+          Paste Text
+        </span>
+      </div>
+      <div id="res-input-tokens" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        0 tok
+      </div>
+      <p id="res-tokens-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        0 total tokens/req · 0 monthly tokens
+      </p>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Lowest API / mo</div>
+        <div id="res-cheapest-cost" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums">$0.00</div>
+        <div id="res-cheapest-name" class="text-[10px] text-zinc-500 truncate">-</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Highest API / mo</div>
+        <div id="res-priciest-cost" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums">$0.00</div>
+        <div id="res-priciest-name" class="text-[10px] text-zinc-500 truncate">-</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Custom Rate / mo</div>
+        <div id="res-custom-cost" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Spread (Max / Min)</div>
+        <div id="res-spread" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">1.0x</div>
+      </div>
+    </div>
+
+    <!-- Stacked Token Split Bar + Legend -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Token Volume Share (Input vs Output)</span>
+        <span class="font-mono text-zinc-400">14-model table left &larr;</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-in" class="bg-emerald-400 transition-all duration-200" style="width: 50%"></div>
+        <div id="bar-out" class="bg-cyan-400 transition-all duration-200" style="width: 50%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Input <strong id="leg-in" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Output <strong id="leg-out" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      Token estimation runs locally using standard BPE ratios: <code>ceil(characters / 4)</code> for pasted raw text, <code>round(words × 1.33 + pdfPages × 450)</code> for documents, and <code>round(lines × 11)</code> for source code.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      Monthly_Cost = Volume · [(Input_Tokens / 10⁶) · Rate_In + (Output_Tokens / 10⁶) · Rate_Out]
+    </div>
+    <p>
+      Every row in the ranking table pulls live pricing from <code>models-pricing.json</code> and sorts ascending by monthly spend alongside your Custom Rate entry.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="local-tok-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface PriceModel {
+    id: string;
+    name: string;
+    provider: string;
+    tier: string;
+    inputPer1M: number;
+    outputPer1M: number;
+  }
+
+  const dataEl = document.getElementById('local-tok-models-data');
+  const models: PriceModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as PriceModel[]) : [];
+
+  const modeBtns = document.querySelectorAll<HTMLButtonElement>('[data-mode-btn]');
+  const panelText = document.getElementById('mode-panel-text');
+  const panelDocs = document.getElementById('mode-panel-docs');
+  const panelCode = document.getElementById('mode-panel-code');
+
+  const rawTextEl = document.getElementById('raw-text-input') as HTMLTextAreaElement | null;
+  const cntChars = document.getElementById('cnt-chars');
+  const cntWords = document.getElementById('cnt-words');
+  const cntLines = document.getElementById('cnt-lines');
+
+  const wordsSlider = document.getElementById('words-slider') as HTMLInputElement | null;
+  const wordsInput = document.getElementById('words-input') as HTMLInputElement | null;
+  const wordsBadge = document.getElementById('words-badge');
+  const pdfSlider = document.getElementById('pdf-slider') as HTMLInputElement | null;
+  const pdfInput = document.getElementById('pdf-input') as HTMLInputElement | null;
+  const pdfBadge = document.getElementById('pdf-badge');
+  const locSlider = document.getElementById('loc-slider') as HTMLInputElement | null;
+  const locInput = document.getElementById('loc-input') as HTMLInputElement | null;
+  const locBadge = document.getElementById('loc-badge');
+
+  const outputTokEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+  const volumeEl = document.getElementById('monthly-volume') as HTMLInputElement | null;
+
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel');
+  const customInEl = document.getElementById('custom-input-rate') as HTMLInputElement | null;
+  const customOutEl = document.getElementById('custom-output-rate') as HTMLInputElement | null;
+
+  const rankingTbody = document.getElementById('ranking-tbody');
+
+  const resModeBadge = document.getElementById('res-mode-badge');
+  const resInputTokens = document.getElementById('res-input-tokens');
+  const resTokensSub = document.getElementById('res-tokens-sub');
+  const resCheapestCost = document.getElementById('res-cheapest-cost');
+  const resCheapestName = document.getElementById('res-cheapest-name');
+  const resPriciestCost = document.getElementById('res-priciest-cost');
+  const resPriciestName = document.getElementById('res-priciest-name');
+  const resCustomCost = document.getElementById('res-custom-cost');
+  const resSpread = document.getElementById('res-spread');
+  const barIn = document.getElementById('bar-in') as HTMLElement | null;
+  const barOut = document.getElementById('bar-out') as HTMLElement | null;
+  const legIn = document.getElementById('leg-in');
+  const legOut = document.getElementById('leg-out');
+
+  let activeMode: 'text' | 'docs' | 'code' = 'text';
+
+  const defaultSampleText =
+    'Summarize this Q3 infrastructure telemetry report and extract all GPU utilization anomalies, cold-start latency spikes, and monthly cost outliers into a structured JSON action plan for engineering leadership.';
+
+  const defaults = {
+    mode: 'text',
+    text: defaultSampleText,
+    words: 2000,
+    pdf: 0,
+    loc: 500,
+    outTok: 500,
+    vol: 25000,
+    custom: false,
+    cin: 0.25,
+    cout: 1.0,
+  };
+
+  function setMode(mode: string) {
+    activeMode = mode === 'docs' || mode === 'code' ? mode : 'text';
+    panelText?.classList.toggle('hidden', activeMode !== 'text');
+    panelDocs?.classList.toggle('hidden', activeMode !== 'docs');
+    panelCode?.classList.toggle('hidden', activeMode !== 'code');
+
+    modeBtns.forEach((btn) => {
+      const isSelected = btn.dataset.modeBtn === activeMode;
+      btn.className = isSelected
+        ? 'px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer bg-emerald-500 text-zinc-950'
+        : 'px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer text-zinc-400 hover:text-zinc-200';
+    });
+
+    if (resModeBadge) {
+      resModeBadge.textContent =
+        activeMode === 'text' ? 'Paste Text' : activeMode === 'docs' ? 'Words / PDF' : 'Code LOC';
+    }
+  }
+
+  function getState() {
+    return {
+      mode: activeMode,
+      text: (rawTextEl?.value ?? '').slice(0, 1200),
+      words: clampNonNeg(wordsInput?.value, defaults.words),
+      pdf: clampNonNeg(pdfInput?.value, defaults.pdf),
+      loc: clampNonNeg(locInput?.value, defaults.loc),
+      outTok: clampNonNeg(outputTokEl?.value, defaults.outTok),
+      vol: clampNonNeg(volumeEl?.value, defaults.vol),
+      custom: Boolean(customToggle?.checked),
+      cin: clampNonNeg(customInEl?.value, defaults.cin),
+      cout: clampNonNeg(customOutEl?.value, defaults.cout),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    setMode(s.mode);
+    if (rawTextEl) rawTextEl.value = s.text;
+    if (wordsInput) wordsInput.value = String(s.words);
+    if (wordsSlider) wordsSlider.value = String(Math.min(50000, s.words));
+    if (pdfInput) pdfInput.value = String(s.pdf);
+    if (pdfSlider) pdfSlider.value = String(Math.min(500, s.pdf));
+    if (locInput) locInput.value = String(s.loc);
+    if (locSlider) locSlider.value = String(Math.min(20000, s.loc));
+    if (outputTokEl) outputTokEl.value = String(s.outTok);
+    if (volumeEl) volumeEl.value = String(s.vol);
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (customInEl) customInEl.value = String(s.cin);
+    if (customOutEl) customOutEl.value = String(s.cout);
+  }
+
+  function calculate() {
+    const s = getState();
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+
+    // Live raw text metrics
+    const raw = rawTextEl?.value ?? '';
+    const chars = raw.length;
+    const trimmed = raw.trim();
+    const wordsCount = trimmed === '' ? 0 : trimmed.split(/\s+/).length;
+    const linesCount = chars === 0 ? 0 : raw.split(/\r\n|\r|\n/).length;
+
+    if (cntChars) cntChars.textContent = formatNumber(chars, 0);
+    if (cntWords) cntWords.textContent = formatNumber(wordsCount, 0);
+    if (cntLines) cntLines.textContent = formatNumber(linesCount, 0);
+
+    if (wordsBadge) wordsBadge.textContent = formatNumber(s.words, 0);
+    if (pdfBadge) pdfBadge.textContent = formatNumber(s.pdf, 0);
+    if (locBadge) locBadge.textContent = `${formatNumber(s.loc, 0)} LOC`;
+
+    let estInputTokens = 0;
+    if (activeMode === 'text') {
+      estInputTokens = chars === 0 ? 0 : Math.ceil(chars / 4);
+    } else if (activeMode === 'docs') {
+      estInputTokens = Math.round(s.words * 1.33 + s.pdf * 450);
+    } else {
+      estInputTokens = Math.round(s.loc * 11);
+    }
+
+    const totalPerReq = estInputTokens + s.outTok;
+    const monthlyTokens = totalPerReq * s.vol;
+
+    if (resInputTokens) resInputTokens.textContent = `${formatNumber(estInputTokens, 0)} tok`;
+    if (resTokensSub) {
+      resTokensSub.textContent = `${formatNumber(totalPerReq, 0)} tok/req · ${formatCompact(monthlyTokens)} tok/mo`;
+    }
+
+    const inPct = safeDiv(estInputTokens, totalPerReq, 0) * 100;
+    const outPct = safeDiv(s.outTok, totalPerReq, 0) * 100;
+    if (barIn) barIn.style.width = `${inPct.toFixed(2)}%`;
+    if (barOut) barOut.style.width = `${outPct.toFixed(2)}%`;
+    if (legIn) legIn.textContent = formatPercent(inPct, 0);
+    if (legOut) legOut.textContent = formatPercent(outPct, 0);
+
+    // Rank all 14 models + Custom Rate row
+    const rows = models.map((m) => {
+      const perRun = (estInputTokens / 1_000_000) * m.inputPer1M + (s.outTok / 1_000_000) * m.outputPer1M;
+      return {
+        id: m.id,
+        name: m.name,
+        provider: m.provider,
+        inRate: m.inputPer1M,
+        outRate: m.outputPer1M,
+        perRun,
+        monthly: perRun * s.vol,
+        isCustom: false,
+      };
+    });
+
+    const customPerRun = (estInputTokens / 1_000_000) * s.cin + (s.outTok / 1_000_000) * s.cout;
+    const customMonthly = customPerRun * s.vol;
+
+    rows.push({
+      id: 'custom-rate',
+      name: s.custom ? 'Custom Rate (Active)' : 'Custom Rate (Benchmark)',
+      provider: 'Custom',
+      inRate: s.cin,
+      outRate: s.cout,
+      perRun: customPerRun,
+      monthly: customMonthly,
+      isCustom: true,
+    });
+
+    const hostedOnly = rows.filter((r) => !r.isCustom).sort((a, b) => a.monthly - b.monthly);
+    const cheapest = hostedOnly[0];
+    const priciest = hostedOnly[hostedOnly.length - 1];
+
+    if (resCheapestCost) resCheapestCost.textContent = formatCurrency(cheapest?.monthly ?? 0);
+    if (resCheapestName) resCheapestName.textContent = cheapest?.name ?? '-';
+    if (resPriciestCost) resPriciestCost.textContent = formatCurrency(priciest?.monthly ?? 0);
+    if (resPriciestName) resPriciestName.textContent = priciest?.name ?? '-';
+    if (resCustomCost) resCustomCost.textContent = formatCurrency(customMonthly);
+    if (resSpread) {
+      const spread = safeDiv(priciest?.monthly ?? 0, cheapest?.monthly ?? 0, 1);
+      resSpread.textContent = `${formatNumber(spread, 1)}x`;
+    }
+
+    const sortedAll = [...rows].sort((a, b) => a.monthly - b.monthly);
+    const maxMonthly = sortedAll[sortedAll.length - 1]?.monthly ?? 0;
+
+    if (rankingTbody) {
+      rankingTbody.textContent = '';
+      sortedAll.forEach((row, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = row.isCustom
+          ? s.custom
+            ? 'bg-emerald-500/10 text-emerald-200'
+            : 'bg-zinc-900/50 text-cyan-200'
+          : 'hover:bg-zinc-900/40 text-zinc-200';
+
+        const tdRank = document.createElement('td');
+        tdRank.className = 'py-1.5 pr-2 font-mono text-zinc-500';
+        tdRank.textContent = String(idx + 1);
+
+        const tdName = document.createElement('td');
+        tdName.className = 'py-1.5 pr-3 font-medium whitespace-nowrap';
+        tdName.textContent = row.name;
+
+        const tdRates = document.createElement('td');
+        tdRates.className = 'py-1.5 pr-3 text-right font-mono text-zinc-400 whitespace-nowrap';
+        tdRates.textContent = `$${row.inRate.toFixed(2)} / $${row.outRate.toFixed(2)}`;
+
+        const tdRun = document.createElement('td');
+        tdRun.className = 'py-1.5 pr-3 text-right font-mono whitespace-nowrap';
+        tdRun.textContent = formatCurrency(row.perRun);
+
+        const tdMo = document.createElement('td');
+        tdMo.className = 'py-1.5 pr-3 text-right font-semibold whitespace-nowrap';
+        tdMo.textContent = formatCurrency(row.monthly);
+
+        const tdBar = document.createElement('td');
+        tdBar.className = 'py-1.5';
+        const track = document.createElement('div');
+        track.className = 'h-2 w-full rounded-full bg-zinc-800 overflow-hidden';
+        const fill = document.createElement('div');
+        const widthPct = maxMonthly > 0 ? Math.max(2, safeDiv(row.monthly, maxMonthly, 0) * 100) : 0;
+        fill.className = row.isCustom
+          ? 'h-full rounded-full bg-cyan-400'
+          : idx < 3
+            ? 'h-full rounded-full bg-emerald-400'
+            : 'h-full rounded-full bg-zinc-400';
+        fill.style.width = `${widthPct.toFixed(1)}%`;
+        track.appendChild(fill);
+        tdBar.appendChild(track);
+
+        tr.append(tdRank, tdName, tdRates, tdRun, tdMo, tdBar);
+        rankingTbody.appendChild(tr);
+      });
+    }
+  }
+
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  calculate();
+
+  modeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setMode(btn.dataset.modeBtn || 'text');
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  rawTextEl?.addEventListener('input', () => {
+    calculate();
+    writeQueryState(getState());
+  });
+
+  wordsSlider?.addEventListener('input', () => {
+    if (wordsInput && wordsSlider) wordsInput.value = wordsSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+  wordsInput?.addEventListener('input', () => {
+    if (wordsSlider && wordsInput) wordsSlider.value = String(Math.min(50000, clampNonNeg(wordsInput.value, 0)));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  pdfSlider?.addEventListener('input', () => {
+    if (pdfInput && pdfSlider) pdfInput.value = pdfSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+  pdfInput?.addEventListener('input', () => {
+    if (pdfSlider && pdfInput) pdfSlider.value = String(Math.min(500, clampNonNeg(pdfInput.value, 0)));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  locSlider?.addEventListener('input', () => {
+    if (locInput && locSlider) locInput.value = locSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+  locInput?.addEventListener('input', () => {
+    if (locSlider && locInput) locSlider.value = String(Math.min(20000, clampNonNeg(locInput.value, 0)));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  [outputTokEl, volumeEl, customToggle, customInEl, customOutEl].forEach((el) => {
+    el?.addEventListener('input', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+    el?.addEventListener('change', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  bindShareButton(() => getState());
+</script>

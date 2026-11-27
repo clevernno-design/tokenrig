@@ -1,0 +1,512 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const defaultSttId = 'deepgram-nova-3';
+const defaultLlmId = 'gpt-4.1-mini';
+const defaultTtsId = 'elevenlabs-flash-v2-5';
+const defaultTelId = 'twilio-voice-us';
+
+const defaultStt = pricingData.voice.stt.find((s) => s.id === defaultSttId) ?? pricingData.voice.stt[0];
+const defaultLlm = pricingData.llms.find((m) => m.id === defaultLlmId) ?? pricingData.llms[0];
+const defaultTts = pricingData.voice.tts.find((t) => t.id === defaultTtsId) ?? pricingData.voice.tts[0];
+const defaultTel =
+  pricingData.voice.telephony.find((p) => p.id === defaultTelId) ?? pricingData.voice.telephony[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Which component makes up the largest share of Voice AI cost per minute?',
+    answer:
+      'Text-to-speech (TTS) synthesis typically accounts for 50% to 75% of total per-minute COGS on commercial voice stacks. Switching from premium multilingual TTS to lower-latency flash or Sonic voices often cuts unit cost faster than changing LLMs.',
+  },
+  {
+    question: 'Why do LLM tokens per minute grow on longer voice calls?',
+    answer:
+      'Voice agents re-send the full conversation transcript plus system prompt on every spoken turn. A 5-minute call with 20 rapid back-and-forth turns accumulates far more cumulative input tokens than a 1-minute call unless context pruning or prompt caching is enabled.',
+  },
+  {
+    question: 'How do AI agencies price voice AI minutes for clients?',
+    answer:
+      'Agencies calculate stacked COGS across STT, LLM, TTS, and SIP telephony, then apply target gross margin pricing via COGS / (1 - TargetMargin). At a 65% target margin, $0.07/min COGS translates to a $0.20/min client rate, often bundled into monthly minute packs.',
+  },
+  {
+    question: 'How much does switching from PSTN telephony to WebRTC save?',
+    answer:
+      'Traditional PSTN SIP termination adds $0.007 to $0.014 per minute on top of audio processing. Moving browser or mobile in-app voice widgets to direct WebRTC transport cuts telephony overhead down to roughly $0.0015 per minute.',
+  },
+];
+---
+
+<CalculatorLayout slug="voice-ai-cost-per-minute" faqs={faqs}>
+  <div slot="inputs" class="space-y-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+      <h2 class="text-sm font-semibold text-zinc-100">Voice Pipeline Stack &amp; Margin</h2>
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-cyan-300 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/40"
+        />
+        <span>Custom Rate</span>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="min-w-0">
+        <label for="stt-select" class="calc-label">Speech-to-Text (STT)</label>
+        <select id="stt-select" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.voice.stt.map((item) => (
+              <option value={item.id} selected={item.id === defaultStt.id}>
+                {item.name} (${item.perMinuteUSD.toFixed(4)}/min)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="tts-select" class="calc-label">Text-to-Speech (TTS)</label>
+        <select id="tts-select" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.voice.tts.map((item) => (
+              <option value={item.id} selected={item.id === defaultTts.id}>
+                {item.name} (${item.perMinuteUSD.toFixed(4)}/min)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="llm-select" class="calc-label">Reasoning LLM</label>
+        <select id="llm-select" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.llms.map((model) => (
+              <option value={model.id} selected={model.id === defaultLlm.id}>
+                {model.name} (${model.inputPer1M.toFixed(2)}/${model.outputPer1M.toFixed(2)})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="tel-select" class="calc-label">Telephony / Transport</label>
+        <select id="tel-select" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.voice.telephony.map((item) => (
+              <option value={item.id} selected={item.id === defaultTel.id}>
+                {item.name} (${item.perMinuteUSD.toFixed(4)}/min)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="in-tok-min" class="calc-label">Input Tokens / Call Min</label>
+        <input
+          id="in-tok-min"
+          type="number"
+          min="0"
+          step="100"
+          value="1200"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="out-tok-min" class="calc-label">Output Tokens / Call Min</label>
+        <input
+          id="out-tok-min"
+          type="number"
+          min="0"
+          step="50"
+          value="250"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="monthly-mins" class="calc-label">Monthly Call Minutes</label>
+        <input
+          id="monthly-mins"
+          type="number"
+          min="0"
+          step="500"
+          value="15000"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="target-margin" class="calc-label">Target Agency Margin (%)</label>
+        <input
+          id="target-margin"
+          type="number"
+          min="0"
+          max="94.9"
+          step="1"
+          value="65"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div
+      id="custom-rate-panel"
+      class="hidden rounded-lg border border-cyan-500/30 bg-zinc-950/60 p-3 space-y-2.5"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-cyan-300">Custom Negotiated Voice &amp; Token Rates</span>
+        <span class="text-[11px] text-zinc-400 font-mono">Overrides preset rates</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="min-w-0">
+          <label for="custom-stt" class="calc-label">STT Rate ($ / min)</label>
+          <input id="custom-stt" type="number" min="0" step="0.0005" value={defaultStt.perMinuteUSD} class="w-full px-3 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-tts" class="calc-label">TTS Rate ($ / min)</label>
+          <input id="custom-tts" type="number" min="0" step="0.001" value={defaultTts.perMinuteUSD} class="w-full px-3 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-tel" class="calc-label">Telephony Rate ($ / min)</label>
+          <input id="custom-tel" type="number" min="0" step="0.0005" value={defaultTel.perMinuteUSD} class="w-full px-3 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-llm-in" class="calc-label">LLM Input ($ / 1M tok)</label>
+          <input id="custom-llm-in" type="number" min="0" step="0.01" value={defaultLlm.inputPer1M} class="w-full px-3 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0 sm:col-span-2">
+          <label for="custom-llm-out" class="calc-label">LLM Output ($ / 1M tok)</label>
+          <input id="custom-llm-out" type="number" min="0" step="0.01" value={defaultLlm.outputPer1M} class="w-full px-3 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-2.5">
+    <!-- Hero KPI Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Unit COGS / Minute</div>
+          <div id="res-cogs-min" class="mt-0.5 text-2xl sm:text-3xl font-bold text-cyan-400 tabular-nums">
+            $0.0000
+          </div>
+        </div>
+        <div class="text-right min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Client Price / Min</div>
+          <div id="res-client-min" class="mt-0.5 text-lg sm:text-xl font-semibold text-emerald-400 tabular-nums">
+            $0.0000
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <span
+          id="res-margin-badge"
+          class="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Target Margin: 65.0%
+        </span>
+        <span id="res-hourly-cogs" class="text-[11px] font-mono text-zinc-400 tabular-nums">
+          $0.00 / call-hr
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2">
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Gross Profit</div>
+        <div id="res-monthly-profit" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Client Revenue</div>
+        <div id="res-monthly-rev" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Stack COGS</div>
+        <div id="res-monthly-cogs" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">LLM Cost / Minute</div>
+        <div id="res-llm-min" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          $0.0000
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked Cost-per-Minute Bar -->
+    <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5 space-y-2">
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="font-medium text-zinc-300">Stacked Cost per Minute</span>
+        <span class="font-mono text-zinc-400 tabular-nums">STT + LLM + TTS + SIP</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-stt" class="h-full bg-sky-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-llm" class="h-full bg-cyan-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-tts" class="h-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-tel" class="h-full bg-amber-400 transition-all duration-200" style="width: 0%"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-sky-400 shrink-0"></span>STT</span>
+          <span id="leg-stt" class="font-mono text-zinc-200 tabular-nums">$0.00</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>LLM</span>
+          <span id="leg-llm" class="font-mono text-zinc-200 tabular-nums">$0.00</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>TTS</span>
+          <span id="leg-tts" class="font-mono text-zinc-200 tabular-nums">$0.00</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>Telephony</span>
+          <span id="leg-tel" class="font-mono text-zinc-200 tabular-nums">$0.00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Full-duplex voice agents stack four simultaneous metered services per call minute: streaming transcription (STT), multi-turn LLM reasoning, neural speech synthesis (TTS), and telephony transport.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>LLM_PerMin = (InputTokensPerMin * InputRatePer1M + OutputTokensPerMin * OutputRatePer1M) / 1,000,000</div>
+      <div>COGS_PerMin = STT_PerMin + LLM_PerMin + TTS_PerMin + Telephony_PerMin</div>
+      <div>ClampedMargin = clamp(TargetMarginPct, 0, 94.9) / 100</div>
+      <div>RecommendedClientPrice_PerMin = COGS_PerMin / (1 - ClampedMargin)</div>
+      <div>MonthlyGrossProfit = (RecommendedClientPrice_PerMin - COGS_PerMin) * MonthlyMinutes</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      Target gross margin is capped strictly below 95% so the pricing denominator never approaches zero. Toggle Custom Rate to plug in volume-discounted ElevenLabs, Deepgram, or wholesale SIP trunk pricing.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const DEFAULT_STT = 'deepgram-nova-3';
+  const DEFAULT_LLM = 'gpt-4.1-mini';
+  const DEFAULT_TTS = 'elevenlabs-flash-v2-5';
+  const DEFAULT_TEL = 'twilio-voice-us';
+
+  const initStt = pricingData.voice.stt.find((x) => x.id === DEFAULT_STT) ?? pricingData.voice.stt[0];
+  const initLlm = pricingData.llms.find((x) => x.id === DEFAULT_LLM) ?? pricingData.llms[0];
+  const initTts = pricingData.voice.tts.find((x) => x.id === DEFAULT_TTS) ?? pricingData.voice.tts[0];
+  const initTel =
+    pricingData.voice.telephony.find((x) => x.id === DEFAULT_TEL) ?? pricingData.voice.telephony[0];
+
+  const defaults = {
+    stt: initStt.id,
+    llm: initLlm.id,
+    tts: initTts.id,
+    tel: initTel.id,
+    inTok: 1200,
+    outTok: 250,
+    mins: 15000,
+    margin: 65,
+    custom: false,
+    cStt: initStt.perMinuteUSD,
+    cTts: initTts.perMinuteUSD,
+    cTel: initTel.perMinuteUSD,
+    cIn: initLlm.inputPer1M,
+    cOut: initLlm.outputPer1M,
+  };
+
+  const sttEl = document.getElementById('stt-select') as HTMLSelectElement;
+  const ttsEl = document.getElementById('tts-select') as HTMLSelectElement;
+  const llmEl = document.getElementById('llm-select') as HTMLSelectElement;
+  const telEl = document.getElementById('tel-select') as HTMLSelectElement;
+  const inTokEl = document.getElementById('in-tok-min') as HTMLInputElement;
+  const outTokEl = document.getElementById('out-tok-min') as HTMLInputElement;
+  const minsEl = document.getElementById('monthly-mins') as HTMLInputElement;
+  const marginEl = document.getElementById('target-margin') as HTMLInputElement;
+  const customToggleEl = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customPanelEl = document.getElementById('custom-rate-panel') as HTMLElement;
+  const cSttEl = document.getElementById('custom-stt') as HTMLInputElement;
+  const cTtsEl = document.getElementById('custom-tts') as HTMLInputElement;
+  const cTelEl = document.getElementById('custom-tel') as HTMLInputElement;
+  const cInEl = document.getElementById('custom-llm-in') as HTMLInputElement;
+  const cOutEl = document.getElementById('custom-llm-out') as HTMLInputElement;
+
+  const resCogsMinEl = document.getElementById('res-cogs-min') as HTMLElement;
+  const resClientMinEl = document.getElementById('res-client-min') as HTMLElement;
+  const resBadgeEl = document.getElementById('res-margin-badge') as HTMLElement;
+  const resHourlyEl = document.getElementById('res-hourly-cogs') as HTMLElement;
+  const resProfitEl = document.getElementById('res-monthly-profit') as HTMLElement;
+  const resRevEl = document.getElementById('res-monthly-rev') as HTMLElement;
+  const resCogsEl = document.getElementById('res-monthly-cogs') as HTMLElement;
+  const resLlmMinEl = document.getElementById('res-llm-min') as HTMLElement;
+
+  const barSttEl = document.getElementById('bar-stt') as HTMLElement;
+  const barLlmEl = document.getElementById('bar-llm') as HTMLElement;
+  const barTtsEl = document.getElementById('bar-tts') as HTMLElement;
+  const barTelEl = document.getElementById('bar-tel') as HTMLElement;
+
+  const legSttEl = document.getElementById('leg-stt') as HTMLElement;
+  const legLlmEl = document.getElementById('leg-llm') as HTMLElement;
+  const legTtsEl = document.getElementById('leg-tts') as HTMLElement;
+  const legTelEl = document.getElementById('leg-tel') as HTMLElement;
+
+  function findStt(id: string) {
+    return pricingData.voice.stt.find((x) => x.id === id) ?? pricingData.voice.stt[0];
+  }
+  function findLlm(id: string) {
+    return pricingData.llms.find((x) => x.id === id) ?? pricingData.llms[0];
+  }
+  function findTts(id: string) {
+    return pricingData.voice.tts.find((x) => x.id === id) ?? pricingData.voice.tts[0];
+  }
+  function findTel(id: string) {
+    return pricingData.voice.telephony.find((x) => x.id === id) ?? pricingData.voice.telephony[0];
+  }
+
+  function applyInitialState() {
+    const q = readQueryState(defaults);
+    const stt = findStt(q.stt);
+    const llm = findLlm(q.llm);
+    const tts = findTts(q.tts);
+    const tel = findTel(q.tel);
+
+    sttEl.value = stt.id;
+    llmEl.value = llm.id;
+    ttsEl.value = tts.id;
+    telEl.value = tel.id;
+    inTokEl.value = String(clampNonNeg(q.inTok, defaults.inTok));
+    outTokEl.value = String(clampNonNeg(q.outTok, defaults.outTok));
+    minsEl.value = String(clampNonNeg(q.mins, defaults.mins));
+    marginEl.value = String(clampRange(q.margin, 0, 94.9, defaults.margin));
+    customToggleEl.checked = Boolean(q.custom);
+    cSttEl.value = String(customToggleEl.checked ? clampNonNeg(q.cStt, stt.perMinuteUSD) : stt.perMinuteUSD);
+    cTtsEl.value = String(customToggleEl.checked ? clampNonNeg(q.cTts, tts.perMinuteUSD) : tts.perMinuteUSD);
+    cTelEl.value = String(customToggleEl.checked ? clampNonNeg(q.cTel, tel.perMinuteUSD) : tel.perMinuteUSD);
+    cInEl.value = String(customToggleEl.checked ? clampNonNeg(q.cIn, llm.inputPer1M) : llm.inputPer1M);
+    cOutEl.value = String(customToggleEl.checked ? clampNonNeg(q.cOut, llm.outputPer1M) : llm.outputPer1M);
+  }
+
+  function getState() {
+    return {
+      stt: sttEl.value,
+      llm: llmEl.value,
+      tts: ttsEl.value,
+      tel: telEl.value,
+      inTok: clampNonNeg(inTokEl.value, 0),
+      outTok: clampNonNeg(outTokEl.value, 0),
+      mins: clampNonNeg(minsEl.value, 0),
+      margin: clampRange(marginEl.value, 0, 94.9, 65),
+      custom: customToggleEl.checked,
+      cStt: clampNonNeg(cSttEl.value, 0),
+      cTts: clampNonNeg(cTtsEl.value, 0),
+      cTel: clampNonNeg(cTelEl.value, 0),
+      cIn: clampNonNeg(cInEl.value, 0),
+      cOut: clampNonNeg(cOutEl.value, 0),
+    };
+  }
+
+  function update() {
+    const s = getState();
+    const stt = findStt(s.stt);
+    const llm = findLlm(s.llm);
+    const tts = findTts(s.tts);
+    const tel = findTel(s.tel);
+
+    customPanelEl.classList.toggle('hidden', !s.custom);
+
+    const sttRate = s.custom ? s.cStt : stt.perMinuteUSD;
+    const ttsRate = s.custom ? s.cTts : tts.perMinuteUSD;
+    const telRate = s.custom ? s.cTel : tel.perMinuteUSD;
+    const inRate = s.custom ? s.cIn : llm.inputPer1M;
+    const outRate = s.custom ? s.cOut : llm.outputPer1M;
+
+    const llmPerMin = (s.inTok * inRate + s.outTok * outRate) / 1_000_000;
+    const cogsPerMin = sttRate + llmPerMin + ttsRate + telRate;
+    const marginRatio = clampRange(s.margin, 0, 94.9, 65) / 100;
+    const clientPricePerMin = safeDiv(cogsPerMin, 1 - marginRatio, cogsPerMin);
+
+    const monthlyCogs = cogsPerMin * s.mins;
+    const monthlyRev = clientPricePerMin * s.mins;
+    const monthlyProfit = monthlyRev - monthlyCogs;
+
+    resCogsMinEl.textContent = formatCurrency(cogsPerMin);
+    resClientMinEl.textContent = formatCurrency(clientPricePerMin);
+    resBadgeEl.textContent = `Target Margin: ${formatPercent(s.margin, 1)}`;
+    resHourlyEl.textContent = `${formatCurrency(cogsPerMin * 60)} / call-hr`;
+    resProfitEl.textContent = formatCurrency(monthlyProfit);
+    resRevEl.textContent = formatCurrency(monthlyRev);
+    resCogsEl.textContent = formatCurrency(monthlyCogs);
+    resLlmMinEl.textContent = formatCurrency(llmPerMin);
+
+    if (cogsPerMin > 0) {
+      const pStt = clampRange(safeDiv(sttRate, cogsPerMin, 0) * 100, 0, 100, 0);
+      const pLlm = clampRange(safeDiv(llmPerMin, cogsPerMin, 0) * 100, 0, 100, 0);
+      const pTts = clampRange(safeDiv(ttsRate, cogsPerMin, 0) * 100, 0, 100, 0);
+      const pTel = Math.max(0, 100 - pStt - pLlm - pTts);
+
+      barSttEl.style.width = `${pStt.toFixed(1)}%`;
+      barLlmEl.style.width = `${pLlm.toFixed(1)}%`;
+      barTtsEl.style.width = `${pTts.toFixed(1)}%`;
+      barTelEl.style.width = `${pTel.toFixed(1)}%`;
+    } else {
+      barSttEl.style.width = '0%';
+      barLlmEl.style.width = '0%';
+      barTtsEl.style.width = '0%';
+      barTelEl.style.width = '0%';
+    }
+
+    legSttEl.textContent = formatCurrency(sttRate);
+    legLlmEl.textContent = formatCurrency(llmPerMin);
+    legTtsEl.textContent = formatCurrency(ttsRate);
+    legTelEl.textContent = formatCurrency(telRate);
+
+    writeQueryState(s);
+  }
+
+  function syncPresetCustomFields() {
+    if (customToggleEl.checked) return;
+    cSttEl.value = String(findStt(sttEl.value).perMinuteUSD);
+    cTtsEl.value = String(findTts(ttsEl.value).perMinuteUSD);
+    cTelEl.value = String(findTel(telEl.value).perMinuteUSD);
+    const llm = findLlm(llmEl.value);
+    cInEl.value = String(llm.inputPer1M);
+    cOutEl.value = String(llm.outputPer1M);
+  }
+
+  [sttEl, ttsEl, llmEl, telEl].forEach((el) => {
+    el.addEventListener('change', () => {
+      syncPresetCustomFields();
+      update();
+    });
+  });
+
+  [inTokEl, outTokEl, minsEl, marginEl, customToggleEl, cSttEl, cTtsEl, cTelEl, cInEl, cOutEl].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  applyInitialState();
+  update();
+  bindShareButton(() => getState());
+</script>

@@ -1,0 +1,519 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const defaultModelId = 'gpt-4.1-mini';
+const defaultModel =
+  pricingData.llms.find((m) => m.id === defaultModelId) ?? pricingData.llms[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why apply an error-reduction and capture factor to labor hours saved?',
+    answer:
+      'Saving 5 hours per week on paper rarely translates into 100% billable capacity right away because staff still review edge cases and handle meetings. Using an 80% capture factor produces conservative, CFO-ready ROI projections.',
+  },
+  {
+    question: 'How should agencies split one-time setup fees vs monthly retainers?',
+    answer:
+      'Price the one-time setup fee to cover discovery, prompt engineering, and integrations so your agency is cash-flow positive before launch. Keep the monthly retainer tied to ongoing monitoring, model updates, and workflow SLAs.',
+  },
+  {
+    question: 'What payback period closes B2B automation deals fastest?',
+    answer:
+      'Proposals showing a setup payback period under 3 months and a Year-1 net ROI above 200% clear procurement hurdles quickly. When payback stretches past 6 months, consider narrowing the initial scope to a higher-volume bottleneck.',
+  },
+  {
+    question: 'Should AI API token and hosting costs be bundled into the retainer?',
+    answer:
+      'For predictable low-volume workflows, bundling a capped API allowance simplifies client billing. For high-volume or unpredictable usage, either pass through API keys directly or model the monthly API run cost via the Custom Rate override.',
+  },
+];
+---
+
+<CalculatorLayout slug="automation-proposal-roi" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+      <h2 class="text-sm font-semibold text-zinc-100">Client Labor &amp; Agency Pricing Inputs</h2>
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-cyan-300 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/40"
+        />
+        <span>Custom Rate</span>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="min-w-0">
+        <label for="team-members" class="calc-label">Team Members Impacted</label>
+        <input
+          id="team-members"
+          type="number"
+          min="0"
+          step="1"
+          value="12"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="hours-saved" class="calc-label">Hours Saved / Person / Week</label>
+        <input
+          id="hours-saved"
+          type="number"
+          min="0"
+          step="0.5"
+          value="4.5"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="hourly-rate" class="calc-label">Loaded Hourly Labor Rate ($)</label>
+        <input
+          id="hourly-rate"
+          type="number"
+          min="0"
+          step="1"
+          value="55"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="capture-pct" class="calc-label">Capture / Error-Reduction Factor (%)</label>
+        <input
+          id="capture-pct"
+          type="number"
+          min="0"
+          max="200"
+          step="5"
+          value="80"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="setup-fee" class="calc-label">Agency One-Time Setup Fee ($)</label>
+        <input
+          id="setup-fee"
+          type="number"
+          min="0"
+          step="250"
+          value="4500"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="monthly-retainer" class="calc-label">Monthly Agency Retainer ($)</label>
+        <input
+          id="monthly-retainer"
+          type="number"
+          min="0"
+          step="100"
+          value="1200"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="workflow-llm" class="calc-label">Workflow LLM (API Cost)</label>
+        <select id="workflow-llm" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.llms.map((model) => (
+              <option value={model.id} selected={model.id === defaultModel.id}>
+                {model.name} (${model.inputPer1M.toFixed(2)}/${model.outputPer1M.toFixed(2)})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="workflow-runs" class="calc-label">Monthly Workflow Runs</label>
+        <input
+          id="workflow-runs"
+          type="number"
+          min="0"
+          step="250"
+          value="2000"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div
+      id="custom-rate-panel"
+      class="hidden rounded-lg border border-cyan-500/30 bg-zinc-950/60 p-3 space-y-2.5"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-cyan-300">Custom Schedule &amp; API Run-Cost Overrides</span>
+        <span class="text-[11px] text-zinc-400 font-mono">Overrides 52 wks &amp; LLM estimate</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="min-w-0">
+          <label for="custom-weeks" class="calc-label">Active Work Weeks / Year</label>
+          <input
+            id="custom-weeks"
+            type="number"
+            min="1"
+            max="52"
+            step="1"
+            value="50"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-api-cost" class="calc-label">Monthly API &amp; Infra Cost ($/mo)</label>
+          <input
+            id="custom-api-cost"
+            type="number"
+            min="0"
+            step="25"
+            value="150"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-[11px] text-zinc-400">
+      <span>Hours recovered / yr: <span id="active-hours-yr" class="font-mono text-zinc-200 tabular-nums">0 hrs</span></span>
+      <span>Annualized basis: <span id="active-weeks-note" class="font-mono text-emerald-400 tabular-nums">52 weeks / yr</span></span>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-2.5">
+    <!-- Hero KPI Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Year-1 Net Client ROI</div>
+          <div id="res-roi-pct" class="mt-0.5 text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
+            0.0%
+          </div>
+        </div>
+        <div class="text-right min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Setup Payback</div>
+          <div id="res-payback" class="mt-0.5 text-lg sm:text-xl font-semibold text-cyan-300 tabular-nums">
+            0 mos 0 days
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <span
+          id="res-deal-badge"
+          class="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Strong Business Case
+        </span>
+        <span id="res-multiple" class="text-[11px] font-mono text-zinc-400 tabular-nums">
+          0.0x Return
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2">
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Gross Annual Value</div>
+        <div id="res-annual-value" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Net Savings</div>
+        <div id="res-monthly-net" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Year-1 Total Agency Cost</div>
+        <div id="res-annual-cost" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Year-1 Client Net Gain</div>
+        <div id="res-net-gain" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked Value vs Cost Bar -->
+    <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5 space-y-2">
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="font-medium text-zinc-300">Year-1 Value Allocation</span>
+        <span id="res-bar-caption" class="font-mono text-zinc-400 tabular-nums">Setup + 12-Mo Retainer vs Gain</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-setup" class="h-full bg-amber-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-retainer" class="h-full bg-cyan-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-gain" class="h-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-[11px] text-zinc-400">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1 truncate"><span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>Setup</div>
+          <div id="leg-setup" class="font-mono text-zinc-200 tabular-nums truncate">$0.00</div>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1 truncate"><span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>12-Mo Fees</div>
+          <div id="leg-retainer" class="font-mono text-zinc-200 tabular-nums truncate">$0.00</div>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1 truncate"><span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>Net Gain</div>
+          <div id="leg-gain" class="font-mono text-zinc-200 tabular-nums truncate">$0.00</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Client ROI compares realized annual labor value (adjusted by the capture factor) against the full Year-1 investment of setup fee, 12 monthly retainers, and any pass-through API costs.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>GrossAnnualValue = Members * HoursPerWeek * WorkWeeksPerYear * HourlyRate * (CapturePct / 100)</div>
+      <div>EstMonthlyLlmCost = MonthlyRuns * (1500 * InputRatePer1M + 400 * OutputRatePer1M) / 1,000,000</div>
+      <div>MonthlyNetSavings = (GrossAnnualValue / 12) - (MonthlyRetainer + MonthlyApiCost)</div>
+      <div>Year1TotalCost = SetupFee + 12 * (MonthlyRetainer + MonthlyApiCost)</div>
+      <div>Year1NetGain = GrossAnnualValue - Year1TotalCost</div>
+      <div>Year1NetROI_Pct = (Year1NetGain / Year1TotalCost) * 100</div>
+      <div>PaybackMonths = SetupFee / MonthlyNetSavings</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      Payback duration converts fractional months into exact days using a 30.44-day average month. If monthly retainer plus run cost exceeds monthly labor savings, payback is flagged as unrecovered without producing an unbounded value.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const DEFAULT_MODEL_ID = 'gpt-4.1-mini';
+  const defaults = {
+    members: 12,
+    hours: 4.5,
+    rate: 55,
+    capture: 80,
+    setup: 4500,
+    retainer: 1200,
+    llm: DEFAULT_MODEL_ID,
+    runs: 2000,
+    custom: false,
+    weeks: 50,
+    apiCost: 150,
+  };
+
+  const membersEl = document.getElementById('team-members') as HTMLInputElement;
+  const hoursEl = document.getElementById('hours-saved') as HTMLInputElement;
+  const rateEl = document.getElementById('hourly-rate') as HTMLInputElement;
+  const captureEl = document.getElementById('capture-pct') as HTMLInputElement;
+  const setupEl = document.getElementById('setup-fee') as HTMLInputElement;
+  const retainerEl = document.getElementById('monthly-retainer') as HTMLInputElement;
+  const llmEl = document.getElementById('workflow-llm') as HTMLSelectElement;
+  const runsEl = document.getElementById('workflow-runs') as HTMLInputElement;
+  const customToggleEl = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customPanelEl = document.getElementById('custom-rate-panel') as HTMLElement;
+  const weeksEl = document.getElementById('custom-weeks') as HTMLInputElement;
+  const apiCostEl = document.getElementById('custom-api-cost') as HTMLInputElement;
+
+  const activeHoursYrEl = document.getElementById('active-hours-yr') as HTMLElement;
+  const activeWeeksNoteEl = document.getElementById('active-weeks-note') as HTMLElement;
+
+  const resRoiEl = document.getElementById('res-roi-pct') as HTMLElement;
+  const resPaybackEl = document.getElementById('res-payback') as HTMLElement;
+  const resDealBadgeEl = document.getElementById('res-deal-badge') as HTMLElement;
+  const resMultipleEl = document.getElementById('res-multiple') as HTMLElement;
+  const resAnnualValueEl = document.getElementById('res-annual-value') as HTMLElement;
+  const resMonthlyNetEl = document.getElementById('res-monthly-net') as HTMLElement;
+  const resAnnualCostEl = document.getElementById('res-annual-cost') as HTMLElement;
+  const resNetGainEl = document.getElementById('res-net-gain') as HTMLElement;
+  const resBarCaptionEl = document.getElementById('res-bar-caption') as HTMLElement;
+
+  const barSetupEl = document.getElementById('bar-setup') as HTMLElement;
+  const barRetainerEl = document.getElementById('bar-retainer') as HTMLElement;
+  const barGainEl = document.getElementById('bar-gain') as HTMLElement;
+
+  const legSetupEl = document.getElementById('leg-setup') as HTMLElement;
+  const legRetainerEl = document.getElementById('leg-retainer') as HTMLElement;
+  const legGainEl = document.getElementById('leg-gain') as HTMLElement;
+
+  function findModel(id: string) {
+    return pricingData.llms.find((m) => m.id === id) ?? pricingData.llms[0];
+  }
+
+  function applyInitialState() {
+    const q = readQueryState(defaults);
+    const validModel = findModel(q.llm);
+    membersEl.value = String(clampNonNeg(q.members, defaults.members));
+    hoursEl.value = String(clampNonNeg(q.hours, defaults.hours));
+    rateEl.value = String(clampNonNeg(q.rate, defaults.rate));
+    captureEl.value = String(clampRange(q.capture, 0, 200, defaults.capture));
+    setupEl.value = String(clampNonNeg(q.setup, defaults.setup));
+    retainerEl.value = String(clampNonNeg(q.retainer, defaults.retainer));
+    llmEl.value = validModel.id;
+    runsEl.value = String(clampNonNeg(q.runs, defaults.runs));
+    customToggleEl.checked = Boolean(q.custom);
+    weeksEl.value = String(clampRange(q.weeks, 1, 52, defaults.weeks));
+    const initLlmCost =
+      clampNonNeg(runsEl.value, 0) * ((1500 * validModel.inputPer1M + 400 * validModel.outputPer1M) / 1_000_000);
+    apiCostEl.value = String(customToggleEl.checked ? clampNonNeg(q.apiCost, defaults.apiCost) : Number(initLlmCost.toFixed(2)));
+  }
+
+  function getState() {
+    return {
+      members: clampNonNeg(membersEl.value, 0),
+      hours: clampNonNeg(hoursEl.value, 0),
+      rate: clampNonNeg(rateEl.value, 0),
+      capture: clampRange(captureEl.value, 0, 200, 80),
+      setup: clampNonNeg(setupEl.value, 0),
+      retainer: clampNonNeg(retainerEl.value, 0),
+      llm: llmEl.value,
+      runs: clampNonNeg(runsEl.value, 0),
+      custom: customToggleEl.checked,
+      weeks: clampRange(weeksEl.value, 1, 52, 50),
+      apiCost: clampNonNeg(apiCostEl.value, 0),
+    };
+  }
+
+  function formatPayback(setupFee: number, monthlyNetSavings: number): string {
+    if (setupFee <= 0 && monthlyNetSavings > 0) return 'Immediate (0d)';
+    if (monthlyNetSavings <= 0) return 'Not Recovered';
+    const totalMonths = safeDiv(setupFee, monthlyNetSavings, 0);
+    let wholeMonths = Math.floor(totalMonths);
+    let days = Math.round((totalMonths - wholeMonths) * 30.4375);
+    if (days >= 30) {
+      wholeMonths += 1;
+      days = 0;
+    }
+    const mLabel = wholeMonths === 1 ? 'mo' : 'mos';
+    const dLabel = days === 1 ? 'day' : 'days';
+    return `${wholeMonths} ${mLabel} ${days} ${dLabel}`;
+  }
+
+  function update() {
+    const s = getState();
+    const model = findModel(s.llm);
+    customPanelEl.classList.toggle('hidden', !s.custom);
+
+    const estLlmMonthly = s.runs * ((1500 * model.inputPer1M + 400 * model.outputPer1M) / 1_000_000);
+    const activeWeeks = s.custom ? s.weeks : 52;
+    const activeApiCost = s.custom ? s.apiCost : estLlmMonthly;
+
+    const annualHours = s.members * s.hours * activeWeeks * (s.capture / 100);
+    const grossAnnualValue = annualHours * s.rate;
+    const monthlyGrossValue = grossAnnualValue / 12;
+
+    const annualRetainerAndRun = 12 * (s.retainer + activeApiCost);
+    const annualAgencyCost = s.setup + annualRetainerAndRun;
+    const monthlyNetSavings = monthlyGrossValue - (s.retainer + activeApiCost);
+    const year1NetGain = grossAnnualValue - annualAgencyCost;
+
+    const roiPct =
+      annualAgencyCost > 0
+        ? safeDiv(year1NetGain, annualAgencyCost, 0) * 100
+        : grossAnnualValue > 0
+          ? 100
+          : 0;
+    const valueMultiple = annualAgencyCost > 0 ? safeDiv(grossAnnualValue, annualAgencyCost, 0) : 0;
+
+    activeHoursYrEl.textContent = `${formatNumber(annualHours, 0)} hrs`;
+    activeWeeksNoteEl.textContent = `${formatNumber(activeWeeks, 0)} wks / yr` + (activeApiCost > 0 ? ` + ${formatCurrency(activeApiCost)}/mo API` : '');
+
+    resRoiEl.textContent = formatPercent(roiPct, 1);
+    resPaybackEl.textContent = formatPayback(s.setup, monthlyNetSavings);
+    resMultipleEl.textContent = `${formatNumber(valueMultiple, 1)}x Gross Return`;
+
+    resAnnualValueEl.textContent = formatCurrency(grossAnnualValue);
+    resMonthlyNetEl.textContent = formatCurrency(monthlyNetSavings);
+    resAnnualCostEl.textContent = formatCurrency(annualAgencyCost);
+    resNetGainEl.textContent = formatCurrency(year1NetGain);
+
+    resRoiEl.className = 'mt-0.5 text-2xl sm:text-3xl font-bold tabular-nums';
+    resNetGainEl.className = 'mt-0.5 text-base font-semibold tabular-nums truncate';
+    if (roiPct >= 200) {
+      resRoiEl.classList.add('text-emerald-400');
+      resNetGainEl.classList.add('text-emerald-400');
+      resDealBadgeEl.className =
+        'inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      resDealBadgeEl.textContent = 'High-Conviction Proposal (200%+ ROI)';
+    } else if (roiPct >= 50) {
+      resRoiEl.classList.add('text-cyan-400');
+      resNetGainEl.classList.add('text-cyan-300');
+      resDealBadgeEl.className =
+        'inline-flex items-center rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300';
+      resDealBadgeEl.textContent = 'Solid Positive ROI';
+    } else if (roiPct >= 0) {
+      resRoiEl.classList.add('text-amber-400');
+      resNetGainEl.classList.add('text-amber-300');
+      resDealBadgeEl.className =
+        'inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+      resDealBadgeEl.textContent = 'Tight ROI (Reduce Fee or Expand Scope)';
+    } else {
+      resRoiEl.classList.add('text-rose-400');
+      resNetGainEl.classList.add('text-rose-400');
+      resDealBadgeEl.className =
+        'inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300';
+      resDealBadgeEl.textContent = 'Negative Year-1 Client ROI';
+    }
+
+    const totalDenom = Math.max(grossAnnualValue, annualAgencyCost);
+    if (totalDenom > 0) {
+      const pSetup = clampRange(safeDiv(s.setup, totalDenom, 0) * 100, 0, 100, 0);
+      const pRet = clampRange(safeDiv(annualRetainerAndRun, totalDenom, 0) * 100, 0, 100, 0);
+      const pGain = year1NetGain > 0 ? Math.max(0, 100 - pSetup - pRet) : 0;
+
+      barSetupEl.style.width = `${pSetup.toFixed(1)}%`;
+      barRetainerEl.style.width = `${pRet.toFixed(1)}%`;
+      barGainEl.style.width = `${pGain.toFixed(1)}%`;
+      resBarCaptionEl.textContent = year1NetGain >= 0 ? '% of Gross Annual Value' : '% of Year-1 Spend';
+    } else {
+      barSetupEl.style.width = '0%';
+      barRetainerEl.style.width = '0%';
+      barGainEl.style.width = '0%';
+      resBarCaptionEl.textContent = 'Setup + 12-Mo Retainer vs Gain';
+    }
+
+    legSetupEl.textContent = formatCurrency(s.setup);
+    legRetainerEl.textContent = formatCurrency(annualRetainerAndRun);
+    legGainEl.textContent = formatCurrency(year1NetGain);
+
+    writeQueryState(s);
+  }
+
+  [llmEl, runsEl].forEach((el) => {
+    const syncApi = () => {
+      if (!customToggleEl.checked) {
+        const m = findModel(llmEl.value);
+        const est = clampNonNeg(runsEl.value, 0) * ((1500 * m.inputPer1M + 400 * m.outputPer1M) / 1_000_000);
+        apiCostEl.value = String(Number(est.toFixed(2)));
+      }
+    };
+    el.addEventListener('input', syncApi);
+    el.addEventListener('change', syncApi);
+  });
+
+  [membersEl, hoursEl, rateEl, captureEl, setupEl, retainerEl, llmEl, runsEl, customToggleEl, weeksEl, apiCostEl].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  applyInitialState();
+  update();
+  bindShareButton(() => getState());
+</script>

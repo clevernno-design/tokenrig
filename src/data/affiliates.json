@@ -1,0 +1,75 @@
+{
+  "ftcDisclosure": "Disclosure: TokenRig may earn an affiliate commission from partner links at no extra cost to you.",
+  "categories": {
+    "cloud_gpu": {
+      "category": "cloud_gpu",
+      "partnerName": "RunPod",
+      "badge": "Cloud GPU Infrastructure",
+      "headline": "Deploy Dedicated & Serverless Cloud GPUs in Seconds",
+      "description": "Spin up H100, A100, L40S, or RTX 4090 pods with per-second billing and zero cold-start serverless inference.",
+      "ctaLabel": "Deploy on RunPod Cloud GPU",
+      "url": "https://www.runpod.io"
+    },
+    "vps_hosting": {
+      "category": "vps_hosting",
+      "partnerName": "DigitalOcean",
+      "badge": "Production AI Gateway & App Hosting",
+      "headline": "Run Low-Latency AI Gateways, Queues & SaaS Backends",
+      "description": "Deploy scalable API proxies, Redis semantic caches, and background workers on predictable cloud droplets.",
+      "ctaLabel": "Deploy on DigitalOcean",
+      "url": "https://www.digitalocean.com",
+      "secondaryPartner": {
+        "partnerName": "Hostinger",
+        "ctaLabel": "Budget NVMe VPS on Hostinger",
+        "url": "https://www.hostinger.com"
+      }
+    },
+    "vector_db": {
+      "category": "vector_db",
+      "partnerName": "DigitalOcean",
+      "badge": "Managed Vector Search & pgvector",
+      "headline": "Host High-Memory Managed OpenSearch & PostgreSQL pgvector",
+      "description": "Provision memory-optimized vector clusters with automated backups, VPC isolation, and predictable monthly RAM tiers.",
+      "ctaLabel": "Launch Managed Vector DB on DigitalOcean",
+      "url": "https://www.digitalocean.com"
+    },
+    "hardware_amazon": {
+      "category": "hardware_amazon",
+      "partnerName": "Amazon",
+      "badge": "Local AI Workstation Hardware",
+      "headline": "Compare Local GPUs, ATX 3.1 PSUs & Gen5 NVMe Drives",
+      "description": "Check current retail availability on RTX 5090/4090 cards, 1600W Platinum power supplies, and high-IOPS SSDs.",
+      "ctaLabel": "Check Hardware Prices on Amazon",
+      "url": "https://www.amazon.com"
+    },
+    "template_gumroad": {
+      "category": "template_gumroad",
+      "partnerName": "Gumroad",
+      "badge": "Agency FinOps & Proposal Kit",
+      "headline": "Close Retainers Faster with Ready-to-Send AI ROI Templates",
+      "description": "Download editable AI automation SOW contracts, token margin calculators, and client executive decks.",
+      "ctaLabel": "Get the Agency Proposal Kit on Gumroad",
+      "url": "https://gumroad.com"
+    }
+  },
+  "dynamicTriggers": {
+    "vram_exceeded": {
+      "category": "cloud_gpu",
+      "partnerName": "RunPod",
+      "badge": "VRAM Exceeded — Cloud GPU Recommended",
+      "headline": "Model Exceeds Local VRAM — Burst to 80GB+ Cloud GPUs",
+      "description": "This model and context configuration overflows single-card local memory. Launch an A100 80GB or H100 pod immediately with per-second billing.",
+      "ctaLabel": "Deploy on RunPod Cloud GPU",
+      "url": "https://www.runpod.io"
+    },
+    "budget_vps": {
+      "category": "vps_hosting",
+      "partnerName": "Hostinger",
+      "badge": "Budget VPS Hosting",
+      "headline": "Keep Monthly Infrastructure Costs Lean on KVM NVMe VPS",
+      "description": "Host lightweight AI routers, webhook automations, and orchestration workers on high-value KVM VPS plans.",
+      "ctaLabel": "Launch on Hostinger VPS",
+      "url": "https://www.hostinger.com"
+    }
+  }
+}

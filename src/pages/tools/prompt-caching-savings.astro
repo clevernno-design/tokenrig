@@ -1,0 +1,471 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+  cachedInputPer1M: m.cachedInputPer1M,
+  cacheWritePer1M: m.cacheWritePer1M,
+}));
+
+const defaultModelId = 'claude-sonnet-4-5';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'When does prompt caching actually save money after cache write fees?',
+    answer:
+      'Prompt caching lowers net spend whenever your static prefix receives enough cached reads inside each TTL window to offset any cache-write surcharge. On providers with a 25% write markup and 90% read discount, even two requests per TTL window already break even.',
+  },
+  {
+    question: 'Why do TTL refreshes per hour matter for low-traffic endpoints?',
+    answer:
+      'Ephemeral prompt caches expire after inactivity (commonly 5 minutes, or up to 12 refreshes per hour). If traffic is sparse, nearly every request triggers a fresh cache write instead of a discounted hit, which can make caching slightly more expensive than uncached calls.',
+  },
+  {
+    question: 'What belongs in the static prefix versus the dynamic suffix?',
+    answer:
+      'Place unchanging system instructions, JSON tool schemas, compliance rules, and shared reference documents in the static prefix at the top of the prompt. Keep timestamps, user IDs, and per-query inputs in the dynamic suffix at the end.',
+  },
+  {
+    question: 'Are output tokens discounted by prompt caching?',
+    answer:
+      'No. Prompt caching applies exclusively to matching input prefix tokens. Generated output tokens and any uncached dynamic suffix tokens are always billed at the model’s standard input and output rates.',
+  },
+];
+---
+
+<CalculatorLayout slug="prompt-caching-savings" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Model Selector -->
+    <div class="min-w-0">
+      <label for="model-select" class="calc-label">LLM Model</label>
+      <select id="model-select" class="w-full px-3 py-2 text-sm">
+        {
+          models.map((m) => (
+            <option value={m.id} selected={m.id === defaultModelId}>
+              {m.name} ({m.provider}) — ${m.cachedInputPer1M.toFixed(3)} cached / ${m.cacheWritePer1M.toFixed(2)} write
+            </option>
+          ))
+        }
+      </select>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate Override ($ / 1M tokens)</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Standard Input $/1M</label>
+          <input id="custom-input-rate" type="number" min="0" step="0.01" value="3.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-cached-rate" class="calc-label">Cached Read $/1M</label>
+          <input id="custom-cached-rate" type="number" min="0" step="0.001" value="0.30" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-write-rate" class="calc-label">Cache Write $/1M</label>
+          <input id="custom-write-rate" type="number" min="0" step="0.01" value="3.75" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Output $/1M</label>
+          <input id="custom-output-rate" type="number" min="0" step="0.01" value="15.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Prompt Structure & Traffic -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="static-tokens" class="calc-label">Static Cacheable Prefix (tokens)</label>
+        <input id="static-tokens" type="number" min="0" step="250" value="8000" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="dynamic-tokens" class="calc-label">Dynamic Uncached Suffix (tokens)</label>
+        <input id="dynamic-tokens" type="number" min="0" step="50" value="600" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Output Tokens per Request</label>
+        <input id="output-tokens" type="number" min="0" step="50" value="400" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="req-per-hour" class="calc-label">Requests per Hour</label>
+        <input id="req-per-hour" type="number" min="0" step="10" value="120" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Cache Hit Rate & TTL Refreshes -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="hit-rate-input" class="text-xs font-medium text-zinc-400">Cache Hit Rate (%)</label>
+          <span id="hit-rate-badge" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">85%</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <input id="hit-rate-slider" type="range" min="0" max="100" step="1" value="85" class="flex-1 min-w-0" />
+          <input id="hit-rate-input" type="number" min="0" max="100" step="1" value="85" class="w-20 px-2.5 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="ttl-refreshes" class="calc-label">TTL Cache Refreshes / Hour (e.g. 12 = 5m TTL)</label>
+        <input id="ttl-refreshes" type="number" min="0" max="120" step="1" value="12" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <!-- Primary KPI Banner -->
+    <div id="res-banner" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Net Monthly Savings</span>
+        <span id="res-savings-pct" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-emerald-300 tabular-nums">
+          0.0% saved
+        </span>
+      </div>
+      <div id="res-net-savings" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        $0.00
+      </div>
+      <p id="res-net-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        Across 0 monthly requests (730 hrs/mo)
+      </p>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Uncached Monthly</div>
+        <div id="res-uncached-cost" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Cached Monthly</div>
+        <div id="res-cached-cost" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Cache Write Fees / mo</div>
+        <div id="res-write-cost" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Break-Even Reads / TTL</div>
+        <div id="res-breakeven" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">0</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar + Legend -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Cached Spend Distribution</span>
+        <span id="res-discount-note" class="font-mono text-zinc-400 tabular-nums">Read discount: 0%</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-prefix" class="bg-emerald-400 transition-all duration-200" style="width: 34%"></div>
+        <div id="bar-uncached" class="bg-amber-400 transition-all duration-200" style="width: 33%"></div>
+        <div id="bar-output" class="bg-cyan-400 transition-all duration-200" style="width: 33%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Cache <strong id="leg-prefix" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Fresh In <strong id="leg-uncached" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Output <strong id="leg-output" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      Monthly traffic assumes <code>730 hours/month</code> (<code>R_mo = reqPerHour × 730</code>). In the uncached baseline, every request pays standard input pricing on <code>T_static + T_dynamic</code> plus output pricing on <code>T_out</code>.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      Net_Savings = Uncached_Monthly − [Write_Cost + Cached_Read_Cost + Miss_Input_Cost + Dynamic_Input_Cost + Output_Cost]
+    </div>
+    <p>
+      Up to <code>min(R_mo, TTL_refreshes × 730)</code> requests trigger a cache write of <code>T_static</code> at <code>cacheWritePer1M</code>. Remaining requests are split by the cache hit rate into discounted cached reads (<code>cachedInputPer1M</code>) and uncached misses (<code>inputPer1M</code>).
+      Break-even reads per TTL window equal <code>max(0, P_write − P_in) / (P_in − P_cached)</code> when <code>P_in &gt; P_cached</code>.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="caching-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface CacheModel {
+    id: string;
+    name: string;
+    provider: string;
+    inputPer1M: number;
+    outputPer1M: number;
+    cachedInputPer1M: number;
+    cacheWritePer1M: number;
+  }
+
+  const dataEl = document.getElementById('caching-models-data');
+  const models: CacheModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as CacheModel[]) : [];
+  const modelMap = new Map(models.map((m) => [m.id, m]));
+
+  const modelSelect = document.getElementById('model-select') as HTMLSelectElement | null;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel') as HTMLElement | null;
+  const customInEl = document.getElementById('custom-input-rate') as HTMLInputElement | null;
+  const customCachedEl = document.getElementById('custom-cached-rate') as HTMLInputElement | null;
+  const customWriteEl = document.getElementById('custom-write-rate') as HTMLInputElement | null;
+  const customOutEl = document.getElementById('custom-output-rate') as HTMLInputElement | null;
+
+  const staticEl = document.getElementById('static-tokens') as HTMLInputElement | null;
+  const dynamicEl = document.getElementById('dynamic-tokens') as HTMLInputElement | null;
+  const outputEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+  const reqHourEl = document.getElementById('req-per-hour') as HTMLInputElement | null;
+  const hitSlider = document.getElementById('hit-rate-slider') as HTMLInputElement | null;
+  const hitInput = document.getElementById('hit-rate-input') as HTMLInputElement | null;
+  const hitBadge = document.getElementById('hit-rate-badge');
+  const ttlEl = document.getElementById('ttl-refreshes') as HTMLInputElement | null;
+
+  const resBanner = document.getElementById('res-banner');
+  const resNetSavings = document.getElementById('res-net-savings');
+  const resSavingsPct = document.getElementById('res-savings-pct');
+  const resNetSub = document.getElementById('res-net-sub');
+  const resUncached = document.getElementById('res-uncached-cost');
+  const resCached = document.getElementById('res-cached-cost');
+  const resWrite = document.getElementById('res-write-cost');
+  const resBreakeven = document.getElementById('res-breakeven');
+  const resDiscountNote = document.getElementById('res-discount-note');
+
+  const barPrefix = document.getElementById('bar-prefix') as HTMLElement | null;
+  const barUncached = document.getElementById('bar-uncached') as HTMLElement | null;
+  const barOutput = document.getElementById('bar-output') as HTMLElement | null;
+  const legPrefix = document.getElementById('leg-prefix');
+  const legUncached = document.getElementById('leg-uncached');
+  const legOutput = document.getElementById('leg-output');
+
+  const defaults = {
+    model: 'claude-sonnet-4-5',
+    custom: false,
+    cin: 3.0,
+    ccache: 0.3,
+    cwrite: 3.75,
+    cout: 15.0,
+    staticTok: 8000,
+    dynTok: 600,
+    outTok: 400,
+    reqHr: 120,
+    hit: 85,
+    ttl: 12,
+  };
+
+  function getSelectedModel(): CacheModel | undefined {
+    return modelMap.get(modelSelect?.value || defaults.model) ?? models[0];
+  }
+
+  function syncCustomFromModel() {
+    const m = getSelectedModel();
+    if (!m || !customInEl || !customCachedEl || !customWriteEl || !customOutEl) return;
+    customInEl.value = String(m.inputPer1M);
+    customCachedEl.value = String(m.cachedInputPer1M);
+    customWriteEl.value = String(m.cacheWritePer1M);
+    customOutEl.value = String(m.outputPer1M);
+  }
+
+  function getState() {
+    return {
+      model: modelSelect?.value || defaults.model,
+      custom: Boolean(customToggle?.checked),
+      cin: clampNonNeg(customInEl?.value, defaults.cin),
+      ccache: clampNonNeg(customCachedEl?.value, defaults.ccache),
+      cwrite: clampNonNeg(customWriteEl?.value, defaults.cwrite),
+      cout: clampNonNeg(customOutEl?.value, defaults.cout),
+      staticTok: clampNonNeg(staticEl?.value, defaults.staticTok),
+      dynTok: clampNonNeg(dynamicEl?.value, defaults.dynTok),
+      outTok: clampNonNeg(outputEl?.value, defaults.outTok),
+      reqHr: clampNonNeg(reqHourEl?.value, defaults.reqHr),
+      hit: clampRange(hitInput?.value, 0, 100, defaults.hit),
+      ttl: clampRange(ttlEl?.value, 0, 120, defaults.ttl),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    if (modelSelect && modelMap.has(s.model)) modelSelect.value = s.model;
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (customInEl) customInEl.value = String(s.cin);
+    if (customCachedEl) customCachedEl.value = String(s.ccache);
+    if (customWriteEl) customWriteEl.value = String(s.cwrite);
+    if (customOutEl) customOutEl.value = String(s.cout);
+    if (staticEl) staticEl.value = String(s.staticTok);
+    if (dynamicEl) dynamicEl.value = String(s.dynTok);
+    if (outputEl) outputEl.value = String(s.outTok);
+    if (reqHourEl) reqHourEl.value = String(s.reqHr);
+    const clampedHit = clampRange(s.hit, 0, 100, defaults.hit);
+    if (hitInput) hitInput.value = String(clampedHit);
+    if (hitSlider) hitSlider.value = String(clampedHit);
+    if (ttlEl) ttlEl.value = String(s.ttl);
+  }
+
+  function calculate() {
+    const s = getState();
+    const m = getSelectedModel();
+    const useCustom = s.custom;
+
+    const pIn = useCustom ? s.cin : (m?.inputPer1M ?? 0);
+    const pCached = useCustom ? s.ccache : (m?.cachedInputPer1M ?? 0);
+    const pWrite = useCustom ? s.cwrite : (m?.cacheWritePer1M ?? pIn);
+    const pOut = useCustom ? s.cout : (m?.outputPer1M ?? 0);
+
+    if (customPanel) customPanel.classList.toggle('hidden', !useCustom);
+    if (hitBadge) hitBadge.textContent = `${formatNumber(s.hit, 0)}%`;
+
+    const HOURS_MO = 730;
+    const reqMo = s.reqHr * HOURS_MO;
+    const hitRatio = s.hit / 100;
+
+    const uncachedInputMo = reqMo * ((s.staticTok + s.dynTok) / 1_000_000) * pIn;
+    const outputMo = reqMo * (s.outTok / 1_000_000) * pOut;
+    const uncachedTotalMo = uncachedInputMo + outputMo;
+
+    const ttlWriteReqsMo = Math.min(reqMo, s.ttl * HOURS_MO);
+    const remainingReqsMo = Math.max(0, reqMo - ttlWriteReqsMo);
+    const cachedHitReqsMo = remainingReqsMo * hitRatio;
+    const missReqsMo = remainingReqsMo * (1 - hitRatio);
+
+    const writeCostMo = ttlWriteReqsMo * (s.staticTok / 1_000_000) * pWrite;
+    const cachedReadCostMo = cachedHitReqsMo * (s.staticTok / 1_000_000) * pCached;
+    const missStaticCostMo = missReqsMo * (s.staticTok / 1_000_000) * pIn;
+    const dynamicCostMo = reqMo * (s.dynTok / 1_000_000) * pIn;
+
+    const cachedTotalMo = writeCostMo + cachedReadCostMo + missStaticCostMo + dynamicCostMo + outputMo;
+    const netSavings = uncachedTotalMo - cachedTotalMo;
+    const savingsPct = safeDiv(netSavings, uncachedTotalMo, 0) * 100;
+
+    const readDiscountPct = safeDiv(Math.max(0, pIn - pCached), pIn, 0) * 100;
+    const writePremium = Math.max(0, pWrite - pIn);
+    const perHitSavings = pIn - pCached;
+    const breakEvenReads = perHitSavings > 0 ? safeDiv(writePremium, perHitSavings, 0) : 0;
+
+    if (resNetSavings) resNetSavings.textContent = formatCurrency(netSavings);
+    if (resSavingsPct) {
+      resSavingsPct.textContent =
+        netSavings >= 0 ? `${formatPercent(savingsPct, 1)} saved` : `${formatPercent(Math.abs(savingsPct), 1)} higher`;
+      resSavingsPct.className =
+        netSavings >= 0
+          ? 'rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-emerald-300 tabular-nums'
+          : 'rounded bg-rose-950/90 px-2 py-0.5 text-[11px] font-mono text-rose-300 tabular-nums';
+    }
+    if (resBanner) {
+      resBanner.className =
+        netSavings >= 0
+          ? 'rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0'
+          : 'rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 min-w-0';
+    }
+    if (resNetSub) {
+      resNetSub.textContent = `Across ${formatCompact(reqMo)} monthly requests (730 hrs/mo)`;
+    }
+
+    if (resUncached) resUncached.textContent = formatCurrency(uncachedTotalMo);
+    if (resCached) resCached.textContent = formatCurrency(cachedTotalMo);
+    if (resWrite) resWrite.textContent = formatCurrency(writeCostMo);
+    if (resBreakeven) {
+      if (perHitSavings <= 0) {
+        resBreakeven.textContent = 'No discount';
+      } else if (writePremium <= 0) {
+        resBreakeven.textContent = '1st hit';
+      } else {
+        resBreakeven.textContent = `${formatNumber(breakEvenReads, 2)} reads`;
+      }
+    }
+    if (resDiscountNote) resDiscountNote.textContent = `Read discount: ${formatPercent(readDiscountPct, 0)}`;
+
+    const prefixTotal = writeCostMo + cachedReadCostMo;
+    const freshInputTotal = missStaticCostMo + dynamicCostMo;
+
+    const p1 = safeDiv(prefixTotal, cachedTotalMo, 0) * 100;
+    const p2 = safeDiv(freshInputTotal, cachedTotalMo, 0) * 100;
+    const p3 = safeDiv(outputMo, cachedTotalMo, 0) * 100;
+
+    if (barPrefix) barPrefix.style.width = `${p1.toFixed(2)}%`;
+    if (barUncached) barUncached.style.width = `${p2.toFixed(2)}%`;
+    if (barOutput) barOutput.style.width = `${p3.toFixed(2)}%`;
+    if (legPrefix) legPrefix.textContent = formatPercent(p1, 0);
+    if (legUncached) legUncached.textContent = formatPercent(p2, 0);
+    if (legOutput) legOutput.textContent = formatPercent(p3, 0);
+  }
+
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  if (!initialState.custom) {
+    syncCustomFromModel();
+  }
+  calculate();
+
+  modelSelect?.addEventListener('change', () => {
+    if (!customToggle?.checked) syncCustomFromModel();
+    calculate();
+    writeQueryState(getState());
+  });
+
+  customToggle?.addEventListener('change', () => {
+    if (customToggle.checked && modelSelect?.value !== defaults.model) {
+      syncCustomFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  hitSlider?.addEventListener('input', () => {
+    if (hitInput && hitSlider) hitInput.value = hitSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+
+  hitInput?.addEventListener('input', () => {
+    if (hitSlider && hitInput) hitSlider.value = String(clampRange(hitInput.value, 0, 100, 85));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  [customInEl, customCachedEl, customWriteEl, customOutEl, staticEl, dynamicEl, outputEl, reqHourEl, ttlEl].forEach(
+    (el) => {
+      el?.addEventListener('input', () => {
+        calculate();
+        writeQueryState(getState());
+      });
+      el?.addEventListener('change', () => {
+        calculate();
+        writeQueryState(getState());
+      });
+    }
+  );
+
+  bindShareButton(() => getState());
+</script>

@@ -1,0 +1,739 @@
+{
+  "lastUpdated": "2026-11-27",
+  "defaults": {
+    "electricityKwhUSD": 0.16,
+    "stripeFeePct": 2.9,
+    "stripeFixedFeeUSD": 0.30,
+    "psuHeadroomPct": 20,
+    "cpuSystemWatts": 180,
+    "workstationBaseUSD": 1200,
+    "nvmeHeadroomPct": 25,
+    "managedVectorRamPerGbMonthUSD": 7.50,
+    "selfHostedVpsRamPerGbMonthUSD": 3.50
+  },
+  "llms": [
+    {
+      "id": "o3",
+      "name": "OpenAI o3",
+      "provider": "OpenAI",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 2.00,
+      "outputPer1M": 8.00,
+      "cachedInputPer1M": 0.50,
+      "cacheWritePer1M": 2.00,
+      "batchDiscountPct": 50,
+      "contextWindow": 200000
+    },
+    {
+      "id": "gpt-4.1",
+      "name": "GPT-4.1",
+      "provider": "OpenAI",
+      "tier": "flagship_general",
+      "inputPer1M": 2.00,
+      "outputPer1M": 8.00,
+      "cachedInputPer1M": 0.50,
+      "cacheWritePer1M": 2.00,
+      "batchDiscountPct": 50,
+      "contextWindow": 1047576
+    },
+    {
+      "id": "gpt-4.1-mini",
+      "name": "GPT-4.1 Mini",
+      "provider": "OpenAI",
+      "tier": "fast_mini",
+      "inputPer1M": 0.40,
+      "outputPer1M": 1.60,
+      "cachedInputPer1M": 0.10,
+      "cacheWritePer1M": 0.40,
+      "batchDiscountPct": 50,
+      "contextWindow": 1047576
+    },
+    {
+      "id": "gpt-4.1-nano",
+      "name": "GPT-4.1 Nano",
+      "provider": "OpenAI",
+      "tier": "fast_mini",
+      "inputPer1M": 0.10,
+      "outputPer1M": 0.40,
+      "cachedInputPer1M": 0.025,
+      "cacheWritePer1M": 0.10,
+      "batchDiscountPct": 50,
+      "contextWindow": 1047576
+    },
+    {
+      "id": "claude-opus-4-5",
+      "name": "Claude Opus 4.5",
+      "provider": "Anthropic",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 5.00,
+      "outputPer1M": 25.00,
+      "cachedInputPer1M": 0.50,
+      "cacheWritePer1M": 6.25,
+      "batchDiscountPct": 50,
+      "contextWindow": 200000
+    },
+    {
+      "id": "claude-sonnet-4-5",
+      "name": "Claude Sonnet 4.5",
+      "provider": "Anthropic",
+      "tier": "flagship_general",
+      "inputPer1M": 3.00,
+      "outputPer1M": 15.00,
+      "cachedInputPer1M": 0.30,
+      "cacheWritePer1M": 3.75,
+      "batchDiscountPct": 50,
+      "contextWindow": 200000
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "name": "Claude Haiku 4.5",
+      "provider": "Anthropic",
+      "tier": "fast_mini",
+      "inputPer1M": 1.00,
+      "outputPer1M": 5.00,
+      "cachedInputPer1M": 0.10,
+      "cacheWritePer1M": 1.25,
+      "batchDiscountPct": 50,
+      "contextWindow": 200000
+    },
+    {
+      "id": "gemini-2.5-pro",
+      "name": "Gemini 2.5 Pro",
+      "provider": "Google",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 1.25,
+      "outputPer1M": 10.00,
+      "cachedInputPer1M": 0.3125,
+      "cacheWritePer1M": 1.25,
+      "batchDiscountPct": 50,
+      "contextWindow": 1048576
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "name": "Gemini 2.5 Flash",
+      "provider": "Google",
+      "tier": "fast_mini",
+      "inputPer1M": 0.30,
+      "outputPer1M": 2.50,
+      "cachedInputPer1M": 0.075,
+      "cacheWritePer1M": 0.30,
+      "batchDiscountPct": 50,
+      "contextWindow": 1048576
+    },
+    {
+      "id": "gemini-2.5-flash-lite",
+      "name": "Gemini 2.5 Flash-Lite",
+      "provider": "Google",
+      "tier": "fast_mini",
+      "inputPer1M": 0.10,
+      "outputPer1M": 0.40,
+      "cachedInputPer1M": 0.025,
+      "cacheWritePer1M": 0.10,
+      "batchDiscountPct": 50,
+      "contextWindow": 1048576
+    },
+    {
+      "id": "deepseek-r1",
+      "name": "DeepSeek-R1",
+      "provider": "DeepSeek",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 0.55,
+      "outputPer1M": 2.19,
+      "cachedInputPer1M": 0.14,
+      "cacheWritePer1M": 0.55,
+      "batchDiscountPct": 25,
+      "contextWindow": 128000
+    },
+    {
+      "id": "deepseek-v3",
+      "name": "DeepSeek-V3",
+      "provider": "DeepSeek",
+      "tier": "open_weights_hosted",
+      "inputPer1M": 0.27,
+      "outputPer1M": 1.10,
+      "cachedInputPer1M": 0.07,
+      "cacheWritePer1M": 0.27,
+      "batchDiscountPct": 25,
+      "contextWindow": 128000
+    },
+    {
+      "id": "llama-4-maverick-400b",
+      "name": "Llama 4 Maverick (400B MoE)",
+      "provider": "Meta (Hosted)",
+      "tier": "open_weights_hosted",
+      "inputPer1M": 0.27,
+      "outputPer1M": 0.85,
+      "cachedInputPer1M": 0.135,
+      "cacheWritePer1M": 0.27,
+      "batchDiscountPct": 40,
+      "contextWindow": 1048576
+    },
+    {
+      "id": "qwen3-235b",
+      "name": "Qwen3 235B-A22B",
+      "provider": "Alibaba (Hosted)",
+      "tier": "open_weights_hosted",
+      "inputPer1M": 0.22,
+      "outputPer1M": 0.88,
+      "cachedInputPer1M": 0.11,
+      "cacheWritePer1M": 0.22,
+      "batchDiscountPct": 40,
+      "contextWindow": 131072
+    }
+  ],
+  "gpus": [
+    {
+      "id": "rtx-3090",
+      "name": "NVIDIA RTX 3090 (24GB)",
+      "category": "local",
+      "vramGB": 24,
+      "memoryBandwidthGBs": 936,
+      "tdpWatts": 350,
+      "purchasePriceUSD": 850,
+      "cloudOnDemandHourly": 0.34,
+      "cloudSpotHourly": 0.20,
+      "serverlessPerSecUSD": 0.00016,
+      "loraTokPerSec7B": 1650,
+      "qloraTokPerSec7B": 1150,
+      "loraTokPerSec70B": 145,
+      "qloraTokPerSec70B": 110
+    },
+    {
+      "id": "rtx-4090",
+      "name": "NVIDIA RTX 4090 (24GB)",
+      "category": "local",
+      "vramGB": 24,
+      "memoryBandwidthGBs": 1008,
+      "tdpWatts": 450,
+      "purchasePriceUSD": 1850,
+      "cloudOnDemandHourly": 0.59,
+      "cloudSpotHourly": 0.36,
+      "serverlessPerSecUSD": 0.00028,
+      "loraTokPerSec7B": 3100,
+      "qloraTokPerSec7B": 2200,
+      "loraTokPerSec70B": 280,
+      "qloraTokPerSec70B": 210
+    },
+    {
+      "id": "rtx-5090",
+      "name": "NVIDIA RTX 5090 (32GB)",
+      "category": "local",
+      "vramGB": 32,
+      "memoryBandwidthGBs": 1792,
+      "tdpWatts": 575,
+      "purchasePriceUSD": 2399,
+      "cloudOnDemandHourly": 0.89,
+      "cloudSpotHourly": 0.58,
+      "serverlessPerSecUSD": 0.00042,
+      "loraTokPerSec7B": 4600,
+      "qloraTokPerSec7B": 3300,
+      "loraTokPerSec70B": 430,
+      "qloraTokPerSec70B": 320
+    },
+    {
+      "id": "mac-studio-128gb",
+      "name": "Mac Studio M4 Ultra (128GB Unified)",
+      "category": "unified",
+      "vramGB": 128,
+      "memoryBandwidthGBs": 546,
+      "tdpWatts": 145,
+      "purchasePriceUSD": 3999,
+      "cloudOnDemandHourly": 1.45,
+      "cloudSpotHourly": 1.10,
+      "serverlessPerSecUSD": 0.00060,
+      "loraTokPerSec7B": 950,
+      "qloraTokPerSec7B": 720,
+      "loraTokPerSec70B": 115,
+      "qloraTokPerSec70B": 95
+    },
+    {
+      "id": "mac-studio-192gb",
+      "name": "Mac Studio M4 Ultra (192GB Unified)",
+      "category": "unified",
+      "vramGB": 192,
+      "memoryBandwidthGBs": 819,
+      "tdpWatts": 190,
+      "purchasePriceUSD": 5999,
+      "cloudOnDemandHourly": 2.10,
+      "cloudSpotHourly": 1.60,
+      "serverlessPerSecUSD": 0.00085,
+      "loraTokPerSec7B": 1420,
+      "qloraTokPerSec7B": 1080,
+      "loraTokPerSec70B": 175,
+      "qloraTokPerSec70B": 140
+    },
+    {
+      "id": "l40s-48gb",
+      "name": "NVIDIA L40S (48GB)",
+      "category": "cloud",
+      "vramGB": 48,
+      "memoryBandwidthGBs": 864,
+      "tdpWatts": 350,
+      "purchasePriceUSD": 7800,
+      "cloudOnDemandHourly": 0.99,
+      "cloudSpotHourly": 0.59,
+      "serverlessPerSecUSD": 0.00046,
+      "loraTokPerSec7B": 3400,
+      "qloraTokPerSec7B": 2450,
+      "loraTokPerSec70B": 340,
+      "qloraTokPerSec70B": 255
+    },
+    {
+      "id": "a100-80gb",
+      "name": "NVIDIA A100 SXM (80GB)",
+      "category": "cloud",
+      "vramGB": 80,
+      "memoryBandwidthGBs": 2039,
+      "tdpWatts": 400,
+      "purchasePriceUSD": 14500,
+      "cloudOnDemandHourly": 1.69,
+      "cloudSpotHourly": 0.99,
+      "serverlessPerSecUSD": 0.00078,
+      "loraTokPerSec7B": 4800,
+      "qloraTokPerSec7B": 3500,
+      "loraTokPerSec70B": 540,
+      "qloraTokPerSec70B": 410
+    },
+    {
+      "id": "h100-80gb",
+      "name": "NVIDIA H100 SXM (80GB)",
+      "category": "cloud",
+      "vramGB": 80,
+      "memoryBandwidthGBs": 3350,
+      "tdpWatts": 700,
+      "purchasePriceUSD": 28500,
+      "cloudOnDemandHourly": 2.69,
+      "cloudSpotHourly": 1.65,
+      "serverlessPerSecUSD": 0.00118,
+      "loraTokPerSec7B": 9200,
+      "qloraTokPerSec7B": 6800,
+      "loraTokPerSec70B": 1080,
+      "qloraTokPerSec70B": 820
+    },
+    {
+      "id": "h200-141gb",
+      "name": "NVIDIA H200 SXM (141GB)",
+      "category": "cloud",
+      "vramGB": 141,
+      "memoryBandwidthGBs": 4800,
+      "tdpWatts": 700,
+      "purchasePriceUSD": 34500,
+      "cloudOnDemandHourly": 3.49,
+      "cloudSpotHourly": 2.25,
+      "serverlessPerSecUSD": 0.00152,
+      "loraTokPerSec7B": 11200,
+      "qloraTokPerSec7B": 8300,
+      "loraTokPerSec70B": 1380,
+      "qloraTokPerSec70B": 1040
+    },
+    {
+      "id": "b200-192gb",
+      "name": "NVIDIA B200 (192GB)",
+      "category": "cloud",
+      "vramGB": 192,
+      "memoryBandwidthGBs": 8000,
+      "tdpWatts": 1000,
+      "purchasePriceUSD": 46000,
+      "cloudOnDemandHourly": 5.49,
+      "cloudSpotHourly": 3.60,
+      "serverlessPerSecUSD": 0.00235,
+      "loraTokPerSec7B": 18500,
+      "qloraTokPerSec7B": 13800,
+      "loraTokPerSec70B": 2450,
+      "qloraTokPerSec70B": 1850
+    },
+    {
+      "id": "mi300x-192gb",
+      "name": "AMD Instinct MI300X (192GB)",
+      "category": "cloud",
+      "vramGB": 192,
+      "memoryBandwidthGBs": 5300,
+      "tdpWatts": 750,
+      "purchasePriceUSD": 19500,
+      "cloudOnDemandHourly": 2.49,
+      "cloudSpotHourly": 1.55,
+      "serverlessPerSecUSD": 0.00112,
+      "loraTokPerSec7B": 9800,
+      "qloraTokPerSec7B": 7200,
+      "loraTokPerSec70B": 1220,
+      "qloraTokPerSec70B": 910
+    }
+  ],
+  "localModelPresets": [
+    {
+      "id": "preset-7b",
+      "name": "7B Dense (Mistral / Qwen 7B)",
+      "totalParamsB": 7.3,
+      "activeParamsB": 7.3,
+      "numLayers": 32,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-8b",
+      "name": "8B Dense (Llama 3.1 / Qwen3 8B)",
+      "totalParamsB": 8.0,
+      "activeParamsB": 8.0,
+      "numLayers": 32,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-14b",
+      "name": "14B Dense (Qwen3 / Phi-4 14B)",
+      "totalParamsB": 14.8,
+      "activeParamsB": 14.8,
+      "numLayers": 48,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-32b",
+      "name": "32B Dense (Qwen3 32B / DeepSeek-R1-32B)",
+      "totalParamsB": 32.8,
+      "activeParamsB": 32.8,
+      "numLayers": 64,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-70b",
+      "name": "70B Dense (Llama 3.3 70B)",
+      "totalParamsB": 70.6,
+      "activeParamsB": 70.6,
+      "numLayers": 80,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-120b",
+      "name": "120B Dense (Mistral Large 123B)",
+      "totalParamsB": 123.0,
+      "activeParamsB": 123.0,
+      "numLayers": 88,
+      "kvHeads": 8,
+      "headDim": 128
+    },
+    {
+      "id": "preset-235b-moe",
+      "name": "235B MoE (Qwen3 235B-A22B)",
+      "totalParamsB": 235.0,
+      "activeParamsB": 22.0,
+      "numLayers": 94,
+      "kvHeads": 4,
+      "headDim": 128
+    },
+    {
+      "id": "preset-405b",
+      "name": "405B Dense (Llama 3.1 405B)",
+      "totalParamsB": 405.0,
+      "activeParamsB": 405.0,
+      "numLayers": 126,
+      "kvHeads": 8,
+      "headDim": 128
+    }
+  ],
+  "quantizations": [
+    {
+      "id": "fp16",
+      "name": "FP16 / BF16 (16-bit Full)",
+      "bitsPerWeight": 16.0,
+      "bytesPerParam": 2.0
+    },
+    {
+      "id": "q8_0",
+      "name": "Q8_0 (8-bit Near-Lossless)",
+      "bitsPerWeight": 8.5,
+      "bytesPerParam": 1.0625
+    },
+    {
+      "id": "q6_k",
+      "name": "Q6_K (6-bit High Quality)",
+      "bitsPerWeight": 6.56,
+      "bytesPerParam": 0.82
+    },
+    {
+      "id": "q4_k_m",
+      "name": "Q4_K_M (4-bit Balanced Default)",
+      "bitsPerWeight": 4.85,
+      "bytesPerParam": 0.606
+    },
+    {
+      "id": "q3_k_m",
+      "name": "Q3_K_M (3-bit Compact)",
+      "bitsPerWeight": 3.9,
+      "bytesPerParam": 0.488
+    },
+    {
+      "id": "q2_k",
+      "name": "Q2_K (2-bit Extreme Compression)",
+      "bitsPerWeight": 2.96,
+      "bytesPerParam": 0.37
+    }
+  ],
+  "embeddings": [
+    {
+      "id": "text-embedding-3-small",
+      "name": "OpenAI text-embedding-3-small",
+      "provider": "OpenAI",
+      "costPer1M": 0.02,
+      "dimensions": 1536
+    },
+    {
+      "id": "text-embedding-3-large",
+      "name": "OpenAI text-embedding-3-large",
+      "provider": "OpenAI",
+      "costPer1M": 0.13,
+      "dimensions": 3072
+    },
+    {
+      "id": "gemini-embedding-001",
+      "name": "Google gemini-embedding-001",
+      "provider": "Google",
+      "costPer1M": 0.15,
+      "dimensions": 3072
+    },
+    {
+      "id": "voyage-3-large",
+      "name": "Voyage 3 Large",
+      "provider": "Voyage AI",
+      "costPer1M": 0.18,
+      "dimensions": 1024
+    },
+    {
+      "id": "voyage-3-lite",
+      "name": "Voyage 3 Lite",
+      "provider": "Voyage AI",
+      "costPer1M": 0.02,
+      "dimensions": 512
+    },
+    {
+      "id": "bge-m3-hosted",
+      "name": "BGE-M3 Multilingual (Hosted)",
+      "provider": "BAAI (Hosted)",
+      "costPer1M": 0.015,
+      "dimensions": 1024
+    }
+  ],
+  "voice": {
+    "stt": [
+      {
+        "id": "deepgram-nova-3",
+        "name": "Deepgram Nova-3 Streaming",
+        "provider": "Deepgram",
+        "perMinuteUSD": 0.0043
+      },
+      {
+        "id": "openai-gpt-4o-mini-transcribe",
+        "name": "OpenAI GPT-4o Mini Transcribe",
+        "provider": "OpenAI",
+        "perMinuteUSD": 0.0030
+      },
+      {
+        "id": "openai-whisper-v3",
+        "name": "OpenAI Whisper API",
+        "provider": "OpenAI",
+        "perMinuteUSD": 0.0060
+      },
+      {
+        "id": "assemblyai-universal-2",
+        "name": "AssemblyAI Universal-2",
+        "provider": "AssemblyAI",
+        "perMinuteUSD": 0.0025
+      }
+    ],
+    "tts": [
+      {
+        "id": "elevenlabs-flash-v2-5",
+        "name": "ElevenLabs Flash v2.5",
+        "provider": "ElevenLabs",
+        "perMinuteUSD": 0.0500
+      },
+      {
+        "id": "elevenlabs-multilingual-v2",
+        "name": "ElevenLabs Multilingual v2",
+        "provider": "ElevenLabs",
+        "perMinuteUSD": 0.0950
+      },
+      {
+        "id": "cartesia-sonic-2",
+        "name": "Cartesia Sonic-2",
+        "provider": "Cartesia",
+        "perMinuteUSD": 0.0240
+      },
+      {
+        "id": "openai-gpt-4o-mini-tts",
+        "name": "OpenAI GPT-4o Mini TTS",
+        "provider": "OpenAI",
+        "perMinuteUSD": 0.0150
+      },
+      {
+        "id": "deepgram-aura-2",
+        "name": "Deepgram Aura-2",
+        "provider": "Deepgram",
+        "perMinuteUSD": 0.0135
+      }
+    ],
+    "telephony": [
+      {
+        "id": "twilio-voice-us",
+        "name": "Twilio Programmable Voice (US)",
+        "provider": "Twilio",
+        "perMinuteUSD": 0.0140
+      },
+      {
+        "id": "telnyx-voice-sip",
+        "name": "Telnyx Elastic SIP Trunking",
+        "provider": "Telnyx",
+        "perMinuteUSD": 0.0070
+      },
+      {
+        "id": "vonage-voice-api",
+        "name": "Vonage Voice API",
+        "provider": "Vonage",
+        "perMinuteUSD": 0.0120
+      },
+      {
+        "id": "webrtc-browser",
+        "name": "Direct WebRTC In-App Audio",
+        "provider": "WebRTC",
+        "perMinuteUSD": 0.0015
+      }
+    ]
+  },
+  "mediaGen": {
+    "imageApis": [
+      {
+        "id": "gpt-image-1-medium",
+        "name": "OpenAI GPT Image 1 (Medium)",
+        "provider": "OpenAI",
+        "costPerImageUSD": 0.042,
+        "defaultResolution": "1024x1024"
+      },
+      {
+        "id": "gpt-image-1-high",
+        "name": "OpenAI GPT Image 1 (High)",
+        "provider": "OpenAI",
+        "costPerImageUSD": 0.167,
+        "defaultResolution": "1024x1024"
+      },
+      {
+        "id": "flux-1-1-pro",
+        "name": "FLUX 1.1 Pro API",
+        "provider": "Black Forest Labs",
+        "costPerImageUSD": 0.040,
+        "defaultResolution": "1024x1024"
+      },
+      {
+        "id": "flux-1-schnell-hosted",
+        "name": "FLUX.1 Schnell (Hosted API)",
+        "provider": "Hosted Serverless",
+        "costPerImageUSD": 0.003,
+        "defaultResolution": "1024x1024"
+      },
+      {
+        "id": "imagen-3-fast",
+        "name": "Google Imagen 3 Fast",
+        "provider": "Google",
+        "costPerImageUSD": 0.020,
+        "defaultResolution": "1024x1024"
+      },
+      {
+        "id": "ideogram-v3",
+        "name": "Ideogram 3.0",
+        "provider": "Ideogram",
+        "costPerImageUSD": 0.060,
+        "defaultResolution": "1024x1024"
+      }
+    ],
+    "videoApis": [
+      {
+        "id": "veo-3-fast",
+        "name": "Google Veo 3 Fast",
+        "provider": "Google",
+        "costPerSecondUSD": 0.15,
+        "defaultClipSeconds": 5,
+        "resolution": "1080p"
+      },
+      {
+        "id": "sora-standard",
+        "name": "OpenAI Sora Standard",
+        "provider": "OpenAI",
+        "costPerSecondUSD": 0.20,
+        "defaultClipSeconds": 5,
+        "resolution": "1080p"
+      },
+      {
+        "id": "kling-2-0-master",
+        "name": "Kling 2.0 Master",
+        "provider": "Kuaishou",
+        "costPerSecondUSD": 0.14,
+        "defaultClipSeconds": 5,
+        "resolution": "1080p"
+      },
+      {
+        "id": "runway-gen4-turbo",
+        "name": "Runway Gen-4 Turbo",
+        "provider": "Runway",
+        "costPerSecondUSD": 0.05,
+        "defaultClipSeconds": 5,
+        "resolution": "720p"
+      },
+      {
+        "id": "luma-ray-2",
+        "name": "Luma Ray 2",
+        "provider": "Luma AI",
+        "costPerSecondUSD": 0.08,
+        "defaultClipSeconds": 5,
+        "resolution": "1080p"
+      }
+    ],
+    "openWeightGpuBenchmarks": [
+      {
+        "id": "flux-dev-h100",
+        "name": "FLUX.1 Dev (1024px, 28 steps on H100)",
+        "mediaType": "image",
+        "gpuId": "h100-80gb",
+        "minVramGB": 24,
+        "secondsPerUnit": 1.8,
+        "unitLabel": "image"
+      },
+      {
+        "id": "flux-dev-4090",
+        "name": "FLUX.1 Dev (1024px, 28 steps on RTX 4090)",
+        "mediaType": "image",
+        "gpuId": "rtx-4090",
+        "minVramGB": 24,
+        "secondsPerUnit": 4.5,
+        "unitLabel": "image"
+      },
+      {
+        "id": "sdxl-lightning-l40s",
+        "name": "SDXL Lightning (1024px, 4 steps on L40S)",
+        "mediaType": "image",
+        "gpuId": "l40s-48gb",
+        "minVramGB": 16,
+        "secondsPerUnit": 0.45,
+        "unitLabel": "image"
+      },
+      {
+        "id": "wan-2-1-14b-h100",
+        "name": "Wan 2.1 14B Video (720p on H100, per video sec)",
+        "mediaType": "video",
+        "gpuId": "h100-80gb",
+        "minVramGB": 48,
+        "secondsPerUnit": 18.0,
+        "unitLabel": "second"
+      },
+      {
+        "id": "hunyuan-video-h100",
+        "name": "HunyuanVideo 13B (720p on H100, per video sec)",
+        "mediaType": "video",
+        "gpuId": "h100-80gb",
+        "minVramGB": 60,
+        "secondsPerUnit": 22.0,
+        "unitLabel": "second"
+      }
+    ]
+  }
+}

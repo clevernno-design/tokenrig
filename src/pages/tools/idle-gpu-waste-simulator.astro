@@ -1,0 +1,409 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const gpus = pricingData.gpus;
+const defaultGpu = gpus.find((g) => g.id === 'h100-80gb') ?? gpus[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'At what daily utilization does a 24/7 dedicated GPU beat serverless per-second billing?',
+    answer:
+      'On typical cloud GPU pricing where serverless per-second billing costs roughly 1.5x to 1.6x the dedicated hourly rate, the crossover point sits around 15 to 16 active hours per day (about 63–66% utilization). Below that threshold, serverless eliminates massive idle waste.',
+  },
+  {
+    question: 'How do cold-start spin-up seconds affect serverless GPU costs?',
+    answer:
+      'Most serverless GPU platforms bill during container initialization or keep-warm tail windows. Even a 6-second cold start across 100 daily bursts adds 600 billed GPU-seconds per day, which this simulator adds directly to your serverless monthly forecast.',
+  },
+  {
+    question: 'When should I keep a dedicated pod instead of switching to serverless?',
+    answer:
+      'Keep a dedicated 24/7 pod if your steady-state active load exceeds the daily crossover hours, if strict sub-200ms P99 latency cannot tolerate any cold-start jitter, or if you run continuous background batch queues.',
+  },
+  {
+    question: 'What is "wasted idle spend" on a dedicated GPU pod?',
+    answer:
+      'Wasted idle spend is the monthly bill for hours when GPU compute sits at 0% utilization waiting for user requests. At 4.5 active hours per day, over 81% of a 24/7 dedicated pod bill pays for idle silicon.',
+  },
+];
+---
+
+<CalculatorLayout slug="idle-gpu-waste-simulator" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="sm:col-span-2 min-w-0">
+        <label for="gpu-select" class="calc-label">Cloud GPU Tier</label>
+        <select id="gpu-select" class="w-full px-3 py-2 text-sm">
+          {
+            gpus.map((gpu) => (
+              <option value={gpu.id} selected={gpu.id === defaultGpu.id}>
+                {gpu.name} — ${gpu.cloudOnDemandHourly.toFixed(2)}/hr Pod · ${gpu.serverlessPerSecUSD.toFixed(5)}/s Serverless
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="gpu-count" class="calc-label">GPU Count</label>
+        <input
+          id="gpu-count"
+          type="number"
+          min="1"
+          max="64"
+          step="1"
+          value="2"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label for="active-hours" class="calc-label mb-0">Active Compute (Hours / Day)</label>
+          <span id="active-hours-readout" class="text-xs font-mono text-emerald-400 tabular-nums">4.5h</span>
+        </div>
+        <input
+          id="active-hours"
+          type="range"
+          min="0"
+          max="24"
+          step="0.5"
+          value="4.5"
+          class="w-full"
+        />
+        <div class="mt-1 flex justify-between text-[10px] text-zinc-500 font-mono">
+          <span>0h (Idle)</span>
+          <span>12h (50%)</span>
+          <span>24h (100%)</span>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="cold-start-sec" class="calc-label">Cold-Start Buffer (Sec / Burst)</label>
+        <input
+          id="cold-start-sec"
+          type="number"
+          min="0"
+          max="300"
+          step="1"
+          value="6"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="daily-bursts" class="calc-label">Cold-Start Bursts / Day</label>
+        <input
+          id="daily-bursts"
+          type="number"
+          min="0"
+          max="10000"
+          step="10"
+          value="80"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-3">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <div>
+          <span class="text-xs font-semibold text-zinc-200">Custom Rate Override</span>
+          <p class="text-[11px] text-zinc-400">Override dedicated hourly and serverless per-second billing rates.</p>
+        </div>
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+        />
+      </label>
+
+      <div id="custom-rate-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800/80">
+        <div class="min-w-0">
+          <label for="custom-pod-rate" class="calc-label">Dedicated Pod ($/GPU-hr)</label>
+          <input
+            id="custom-pod-rate"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value={defaultGpu.cloudOnDemandHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-serverless-rate" class="calc-label">Serverless ($/GPU-sec)</label>
+          <input
+            id="custom-serverless-rate"
+            type="number"
+            min="0"
+            max="1"
+            step="0.00001"
+            value={defaultGpu.serverlessPerSecUSD}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-3">
+    <!-- Hero Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          Recommended Architecture
+        </span>
+        <span
+          id="rec-badge"
+          class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Switch to Serverless
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-monthly-savings" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+          $0.00
+        </span>
+        <span id="res-util-pct" class="text-xs font-medium text-cyan-400">
+          18.8% Utilized
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">24/7 Dedicated Pod / Mo</div>
+        <div id="res-dedicated-cost" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">$0.00</div>
+        <div id="res-active-value" class="text-[11px] text-zinc-500 truncate">Active value: $0.00</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Serverless Per-Sec / Mo</div>
+        <div id="res-serverless-cost" class="mt-0.5 text-base font-semibold text-cyan-300 truncate">$0.00</div>
+        <div id="res-coldstart-cost" class="text-[11px] text-zinc-500 truncate">Cold-starts: $0.00</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Wasted Idle Spend</div>
+        <div id="res-idle-waste" class="mt-0.5 text-base font-semibold text-rose-400 truncate">$0.00</div>
+        <div id="res-idle-pct" class="text-[11px] text-zinc-500 truncate">0.0% idle</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Crossover Threshold</div>
+        <div id="res-crossover-hrs" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0.0h / day</div>
+        <div class="text-[11px] text-zinc-500 truncate">Dedicated break-even</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar -->
+    <div class="space-y-1.5 pt-0.5">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>24/7 Dedicated Pod Utilization Split</span>
+        <span id="res-bar-caption" class="font-mono text-zinc-300">Active vs Idle</span>
+      </div>
+      <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-active" class="h-full bg-emerald-500 transition-all duration-200" style="width: 20%"></div>
+        <div id="bar-idle" class="h-full bg-rose-500/75 transition-all duration-200" style="width: 80%"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Active Compute Value</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Idle Silicon Waste</span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Over a standard 30-day month (720 hours), a dedicated pod bills continuously regardless of traffic, whereas serverless GPUs bill per active compute second plus cold-start spin-up buffers.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>DedicatedMonthly = GPUCount * 24 * 30 * DedicatedHourlyRate</div>
+      <div>ActiveValueMonthly = GPUCount * ActiveHoursPerDay * 30 * DedicatedHourlyRate</div>
+      <div>WastedIdleSpend = DedicatedMonthly - ActiveValueMonthly</div>
+      <div>ServerlessSeconds = (ActiveHoursPerDay * 3600 + ColdStartSec * DailyBursts) * 30</div>
+      <div>ServerlessMonthly = GPUCount * ServerlessSeconds * ServerlessPerSecRate</div>
+      <div>CrossoverHoursPerDay = max(0, (DedicatedMonthly - ColdStartMonthly) / (GPUCount * 30 * 3600 * ServerlessPerSecRate))</div>
+    </div>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface GpuItem {
+    id: string;
+    name: string;
+    cloudOnDemandHourly: number;
+    serverlessPerSecUSD: number;
+  }
+
+  const gpus = pricingData.gpus as GpuItem[];
+  const defaultGpu = gpus.find((g) => g.id === 'h100-80gb') ?? gpus[0];
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    gpus: 2,
+    activeHrs: 4.5,
+    coldSec: 6,
+    bursts: 80,
+    custom: false,
+    podRate: defaultGpu.cloudOnDemandHourly,
+    svRate: defaultGpu.serverlessPerSecUSD,
+  };
+
+  const gpuSelect = document.getElementById('gpu-select') as HTMLSelectElement;
+  const gpuCountInput = document.getElementById('gpu-count') as HTMLInputElement;
+  const activeHoursInput = document.getElementById('active-hours') as HTMLInputElement;
+  const activeHoursReadout = document.getElementById('active-hours-readout') as HTMLElement;
+  const coldStartInput = document.getElementById('cold-start-sec') as HTMLInputElement;
+  const dailyBurstsInput = document.getElementById('daily-bursts') as HTMLInputElement;
+
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customFields = document.getElementById('custom-rate-fields') as HTMLElement;
+  const customPodInput = document.getElementById('custom-pod-rate') as HTMLInputElement;
+  const customSvInput = document.getElementById('custom-serverless-rate') as HTMLInputElement;
+
+  const recBadge = document.getElementById('rec-badge') as HTMLElement;
+  const resMonthlySavings = document.getElementById('res-monthly-savings') as HTMLElement;
+  const resUtilPct = document.getElementById('res-util-pct') as HTMLElement;
+  const resDedicatedCost = document.getElementById('res-dedicated-cost') as HTMLElement;
+  const resActiveValue = document.getElementById('res-active-value') as HTMLElement;
+  const resServerlessCost = document.getElementById('res-serverless-cost') as HTMLElement;
+  const resColdStartCost = document.getElementById('res-coldstart-cost') as HTMLElement;
+  const resIdleWaste = document.getElementById('res-idle-waste') as HTMLElement;
+  const resIdlePct = document.getElementById('res-idle-pct') as HTMLElement;
+  const resCrossoverHrs = document.getElementById('res-crossover-hrs') as HTMLElement;
+  const resBarCaption = document.getElementById('res-bar-caption') as HTMLElement;
+  const barActive = document.getElementById('bar-active') as HTMLElement;
+  const barIdle = document.getElementById('bar-idle') as HTMLElement;
+
+  function getSelectedGpu(): GpuItem {
+    return gpus.find((g) => g.id === gpuSelect.value) ?? defaultGpu;
+  }
+
+  function syncCustomInputs(force = false) {
+    const gpu = getSelectedGpu();
+    const isCustom = customToggle.checked;
+    customFields.classList.toggle('hidden', !isCustom);
+    if (!isCustom || force) {
+      customPodInput.value = String(gpu.cloudOnDemandHourly);
+      customSvInput.value = String(gpu.serverlessPerSecUSD);
+    }
+  }
+
+  function getState() {
+    const gpu = getSelectedGpu();
+    const custom = Boolean(customToggle.checked);
+    return {
+      gpu: gpu.id,
+      gpus: clampRange(gpuCountInput.value, 1, 64, 1),
+      activeHrs: clampRange(activeHoursInput.value, 0, 24, 0),
+      coldSec: clampNonNeg(coldStartInput.value, 0),
+      bursts: clampNonNeg(dailyBurstsInput.value, 0),
+      custom,
+      podRate: custom ? clampNonNeg(customPodInput.value, 0) : gpu.cloudOnDemandHourly,
+      svRate: custom ? clampNonNeg(customSvInput.value, 0) : gpu.serverlessPerSecUSD,
+    };
+  }
+
+  function update() {
+    const state = getState();
+    activeHoursReadout.textContent = `${state.activeHrs.toFixed(1)}h`;
+
+    const dedicatedMonthly = state.gpus * 24 * 30 * state.podRate;
+    const activeValueMonthly = state.gpus * state.activeHrs * 30 * state.podRate;
+    const idleWasteMonthly = Math.max(0, dedicatedMonthly - activeValueMonthly);
+
+    const utilPct = safeDiv(state.activeHrs, 24, 0) * 100;
+    const idlePct = Math.max(0, 100 - utilPct);
+
+    const activeSecMonthly = state.activeHrs * 3600 * 30;
+    const coldSecMonthly = state.coldSec * state.bursts * 30;
+    const coldStartMonthly = state.gpus * coldSecMonthly * state.svRate;
+    const serverlessMonthly = state.gpus * (activeSecMonthly + coldSecMonthly) * state.svRate;
+
+    const savingsVsDedicated = dedicatedMonthly - serverlessMonthly;
+    const crossoverRaw = safeDiv(
+      dedicatedMonthly - coldStartMonthly,
+      state.gpus * 30 * 3600 * state.svRate,
+      0
+    );
+    const crossoverHours = clampRange(crossoverRaw, 0, 24, 0);
+
+    resDedicatedCost.textContent = formatCurrency(dedicatedMonthly);
+    resActiveValue.textContent = `Active value: ${formatCurrency(activeValueMonthly)}`;
+    resServerlessCost.textContent = formatCurrency(serverlessMonthly);
+    resColdStartCost.textContent = `Cold-starts: ${formatCurrency(coldStartMonthly)}`;
+    resIdleWaste.textContent = formatCurrency(idleWasteMonthly);
+    resIdlePct.textContent = `${formatPercent(idlePct, 1)} idle`;
+    resUtilPct.textContent = `${formatPercent(utilPct, 1)} Utilized`;
+    resCrossoverHrs.textContent = `${crossoverHours.toFixed(1)}h / day`;
+
+    if (savingsVsDedicated >= 0) {
+      recBadge.textContent = 'Serverless Saves';
+      recBadge.className =
+        'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      resMonthlySavings.textContent = `${formatCurrency(savingsVsDedicated)}/mo`;
+      resMonthlySavings.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400';
+    } else {
+      recBadge.textContent = 'Dedicated Pod Wins';
+      recBadge.className =
+        'rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300';
+      resMonthlySavings.textContent = `${formatCurrency(-savingsVsDedicated)}/mo`;
+      resMonthlySavings.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-cyan-300';
+    }
+
+    barActive.style.width = `${utilPct.toFixed(2)}%`;
+    barIdle.style.width = `${idlePct.toFixed(2)}%`;
+    resBarCaption.textContent = `${formatPercent(utilPct, 0)} Active · ${formatPercent(idlePct, 0)} Idle`;
+
+    writeQueryState(state);
+  }
+
+  const initial = readQueryState(DEFAULTS);
+  if (gpus.some((g) => g.id === initial.gpu)) gpuSelect.value = initial.gpu;
+  gpuCountInput.value = String(clampRange(initial.gpus, 1, 64, DEFAULTS.gpus));
+  activeHoursInput.value = String(clampRange(initial.activeHrs, 0, 24, DEFAULTS.activeHrs));
+  coldStartInput.value = String(clampNonNeg(initial.coldSec, DEFAULTS.coldSec));
+  dailyBurstsInput.value = String(clampNonNeg(initial.bursts, DEFAULTS.bursts));
+  customToggle.checked = Boolean(initial.custom);
+  syncCustomInputs(false);
+  if (initial.custom) {
+    customPodInput.value = String(clampNonNeg(initial.podRate, DEFAULTS.podRate));
+    customSvInput.value = String(clampNonNeg(initial.svRate, DEFAULTS.svRate));
+  }
+
+  gpuSelect.addEventListener('change', () => {
+    if (!customToggle.checked) syncCustomInputs(true);
+    update();
+  });
+
+  customToggle.addEventListener('change', () => {
+    syncCustomInputs(false);
+    update();
+  });
+
+  [gpuCountInput, activeHoursInput, coldStartInput, dailyBurstsInput, customPodInput, customSvInput].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  bindShareButton(() => getState());
+  update();
+</script>

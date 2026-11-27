@@ -1,0 +1,486 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const embeddings = pricingData.embeddings;
+const defaultManagedRate = pricingData.defaults.managedVectorRamPerGbMonthUSD;
+const defaultVpsRate = pricingData.defaults.selfHostedVpsRamPerGbMonthUSD;
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why does an HNSW vector index require far more RAM than raw vector bytes alone?',
+    answer:
+      'HNSW builds a multi-layer proximity graph in memory alongside your vectors. Each node stores roughly M * 2 bidirectional 4-byte neighbor pointers plus payload metadata and OS page-cache headroom, which often adds 20% to 50% on top of raw embeddings.',
+  },
+  {
+    question: 'How much RAM can Scalar INT8 (SQ8) or Product Quantization (PQ) save?',
+    answer:
+      'Switching from 32-bit floats (FP32, 4 bytes/dim) to Scalar INT8 (1 byte/dim) cuts raw vector RAM by 75% with negligible recall loss. Product Quantization (PQ) compresses vectors down to ~0.25 bytes/dim—a 16x reduction—ideal for billion-scale indexes.',
+  },
+  {
+    question: 'When should I pick Managed Vector DB vs Self-Hosted VPS hosting?',
+    answer:
+      'Managed OpenSearch or PostgreSQL pgvector clusters eliminate operational paging, backup automation, and failover tuning at roughly $7.50/GB-month. Self-hosted KVM NVMe VPS deployments cut memory costs by more than half when you have DevOps capacity.',
+  },
+  {
+    question: 'How much replica and OS headroom % should I reserve in production?',
+    answer:
+      'Reserve at least 25% to 40% headroom above raw index + metadata memory for Linux page cache, segment merges, and garbage collection. Add 100% per additional high-availability replica shard.',
+  },
+];
+---
+
+<CalculatorLayout slug="vector-db-ram-sizing" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="min-w-0">
+        <label for="vector-count" class="calc-label">Total Vector Chunks</label>
+        <input
+          id="vector-count"
+          type="number"
+          min="0"
+          max="1000000000"
+          step="100000"
+          value="5000000"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="dims-preset" class="calc-label">Embedding Dimensions</label>
+        <select id="dims-preset" class="w-full px-3 py-2 text-sm">
+          {
+            embeddings.map((emb) => (
+              <option value={emb.id} data-dims={emb.dimensions} selected={emb.id === 'text-embedding-3-small'}>
+                {emb.name} ({emb.dimensions}d)
+              </option>
+            ))
+          }
+          <option value="custom">Custom Dimensions...</option>
+        </select>
+      </div>
+
+      <div id="custom-dims-wrap" class="hidden sm:col-span-2 min-w-0">
+        <label for="custom-dims" class="calc-label">Custom Vector Dimensions</label>
+        <input
+          id="custom-dims"
+          type="number"
+          min="1"
+          max="16384"
+          step="64"
+          value="1536"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="quant-select" class="calc-label">Vector Quantization</label>
+        <select id="quant-select" class="w-full px-3 py-2 text-sm">
+          <option value="fp32" selected>FP32 (4.00 B/dim — Full Precision)</option>
+          <option value="fp16">FP16 (2.00 B/dim — Half Precision)</option>
+          <option value="sq8">SQ8 / INT8 (1.00 B/dim — 4x Smaller)</option>
+          <option value="pq">PQ Compressed (0.25 B/dim — 16x Smaller)</option>
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="hnsw-m" class="calc-label">HNSW Graph Links (M)</label>
+        <input
+          id="hnsw-m"
+          type="number"
+          min="4"
+          max="128"
+          step="4"
+          value="16"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="metadata-bytes" class="calc-label">Metadata RAM / Vector (Bytes)</label>
+        <input
+          id="metadata-bytes"
+          type="number"
+          min="0"
+          max="16384"
+          step="32"
+          value="256"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label for="headroom-pct" class="calc-label mb-0">Replica &amp; OS Headroom (%)</label>
+          <span id="headroom-readout" class="text-xs font-mono text-emerald-400 tabular-nums">35%</span>
+        </div>
+        <input
+          id="headroom-pct"
+          type="range"
+          min="0"
+          max="200"
+          step="5"
+          value="35"
+          class="w-full"
+        />
+      </div>
+    </div>
+
+    <!-- Budget VPS Hosting Toggle + Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-2.5">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <div>
+          <span class="text-xs font-semibold text-zinc-200">Prefer Budget Self-Hosted KVM VPS Hosting</span>
+          <p class="text-[11px] text-zinc-400">Switch partner recommendation from Managed OpenSearch/pgvector to budget NVMe VPS.</p>
+        </div>
+        <input
+          id="budget-vps-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer shrink-0"
+        />
+      </label>
+
+      <div class="pt-2 border-t border-zinc-800/80 space-y-2.5">
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <span class="text-xs font-semibold text-zinc-200">Custom Rate Override</span>
+            <p class="text-[11px] text-zinc-400">Override default Managed ($7.50/GB) and Self-Hosted VPS ($3.50/GB) rates.</p>
+          </div>
+          <input
+            id="custom-rate-toggle"
+            type="checkbox"
+            class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+          />
+        </label>
+
+        <div id="custom-rate-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label for="custom-managed-rate" class="calc-label">Managed Vector ($/GB-mo)</label>
+            <input
+              id="custom-managed-rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.25"
+              value={defaultManagedRate}
+              class="w-full px-3 py-1.5 text-sm"
+            />
+          </div>
+          <div class="min-w-0">
+            <label for="custom-vps-rate" class="calc-label">Self-Hosted VPS ($/GB-mo)</label>
+            <input
+              id="custom-vps-rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.25"
+              value={defaultVpsRate}
+              class="w-full px-3 py-1.5 text-sm"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-3">
+    <!-- Hero Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          Total RAM Required
+        </span>
+        <span
+          id="res-vps-savings-badge"
+          class="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300"
+        >
+          VPS Saves 53%
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-total-ram" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+          0.0 GB
+        </span>
+        <span id="res-recommended-tier" class="text-xs font-mono text-zinc-300">
+          64 GB Node
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Raw Vectors RAM</div>
+        <div id="res-raw-gb" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0.0 GB</div>
+        <div id="res-raw-pct" class="text-[11px] text-zinc-500 truncate">0% of total</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">HNSW Graph + Meta</div>
+        <div id="res-graph-meta-gb" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0.0 GB</div>
+        <div id="res-headroom-gb" class="text-[11px] text-zinc-500 truncate">+0.0 GB headroom</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Managed Vector DB / Mo</div>
+        <div id="res-managed-cost" class="mt-0.5 text-base font-semibold text-amber-300 truncate">$0.00</div>
+        <div id="res-managed-rate" class="text-[11px] text-zinc-500 truncate">$7.50/GB-mo</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Self-Hosted VPS / Mo</div>
+        <div id="res-vps-cost" class="mt-0.5 text-base font-semibold text-cyan-300 truncate">$0.00</div>
+        <div id="res-vps-rate" class="text-[11px] text-zinc-500 truncate">$3.50/GB-mo</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar -->
+    <div class="space-y-1.5 pt-0.5">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>Memory Allocation Breakdown</span>
+        <span id="res-bytes-per-vec" class="font-mono text-zinc-300">0 B / vector</span>
+      </div>
+      <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-raw" class="h-full bg-emerald-500 transition-all duration-200" style="width: 60%"></div>
+        <div id="bar-hnsw" class="h-full bg-cyan-400 transition-all duration-200" style="width: 15%"></div>
+        <div id="bar-meta-head" class="h-full bg-amber-400 transition-all duration-200" style="width: 25%"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Raw Vectors</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>HNSW Graph</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Metadata &amp; Headroom</span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Total memory combines quantized embedding vectors, HNSW bidirectional graph pointers, per-vector payload metadata, and OS/replica safety headroom. Binary gigabytes (1 GB = 1,073,741,824 bytes) are used to match cloud RAM tiers.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>RawVectorsBytes = VectorCount * Dimensions * BytesPerDim</div>
+      <div>HNSWGraphBytes = VectorCount * (M * 2 * 4)</div>
+      <div>MetadataBytes = VectorCount * MetadataBytesPerVector</div>
+      <div>TotalRAM_GB = ((RawVectorsBytes + HNSWGraphBytes + MetadataBytes) * (1 + HeadroomPct / 100)) / 1024^3</div>
+      <div>ManagedMonthlyUSD = TotalRAM_GB * ManagedRatePerGB</div>
+      <div>SelfHostedVPSMonthlyUSD = TotalRAM_GB * SelfHostedVpsRatePerGB</div>
+    </div>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+    setAffiliateTrigger,
+  } from '../../lib/math';
+
+  const embeddings = pricingData.embeddings;
+  const defaults = pricingData.defaults;
+
+  const QUANT_BYTES: Record<string, number> = {
+    fp32: 4,
+    fp16: 2,
+    sq8: 1,
+    pq: 0.25,
+  };
+
+  const DEFAULTS = {
+    vectors: 5000000,
+    emb: 'text-embedding-3-small',
+    dims: 1536,
+    quant: 'fp32',
+    m: 16,
+    meta: 256,
+    headroom: 35,
+    budgetVps: false,
+    custom: false,
+    managedRate: defaults.managedVectorRamPerGbMonthUSD,
+    vpsRate: defaults.selfHostedVpsRamPerGbMonthUSD,
+  };
+
+  const vectorCountInput = document.getElementById('vector-count') as HTMLInputElement;
+  const dimsPresetSelect = document.getElementById('dims-preset') as HTMLSelectElement;
+  const customDimsWrap = document.getElementById('custom-dims-wrap') as HTMLElement;
+  const customDimsInput = document.getElementById('custom-dims') as HTMLInputElement;
+  const quantSelect = document.getElementById('quant-select') as HTMLSelectElement;
+  const hnswMInput = document.getElementById('hnsw-m') as HTMLInputElement;
+  const metadataInput = document.getElementById('metadata-bytes') as HTMLInputElement;
+  const headroomInput = document.getElementById('headroom-pct') as HTMLInputElement;
+  const headroomReadout = document.getElementById('headroom-readout') as HTMLElement;
+  const budgetVpsToggle = document.getElementById('budget-vps-toggle') as HTMLInputElement;
+
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customFields = document.getElementById('custom-rate-fields') as HTMLElement;
+  const customManagedInput = document.getElementById('custom-managed-rate') as HTMLInputElement;
+  const customVpsInput = document.getElementById('custom-vps-rate') as HTMLInputElement;
+
+  const resTotalRam = document.getElementById('res-total-ram') as HTMLElement;
+  const resRecTier = document.getElementById('res-recommended-tier') as HTMLElement;
+  const resVpsSavingsBadge = document.getElementById('res-vps-savings-badge') as HTMLElement;
+  const resRawGb = document.getElementById('res-raw-gb') as HTMLElement;
+  const resRawPct = document.getElementById('res-raw-pct') as HTMLElement;
+  const resGraphMetaGb = document.getElementById('res-graph-meta-gb') as HTMLElement;
+  const resHeadroomGb = document.getElementById('res-headroom-gb') as HTMLElement;
+  const resManagedCost = document.getElementById('res-managed-cost') as HTMLElement;
+  const resManagedRate = document.getElementById('res-managed-rate') as HTMLElement;
+  const resVpsCost = document.getElementById('res-vps-cost') as HTMLElement;
+  const resVpsRate = document.getElementById('res-vps-rate') as HTMLElement;
+  const resBytesPerVec = document.getElementById('res-bytes-per-vec') as HTMLElement;
+
+  const barRaw = document.getElementById('bar-raw') as HTMLElement;
+  const barHnsw = document.getElementById('bar-hnsw') as HTMLElement;
+  const barMetaHead = document.getElementById('bar-meta-head') as HTMLElement;
+
+  const GB_BYTES = 1024 * 1024 * 1024;
+  const RAM_TIERS = [4, 8, 16, 32, 64, 128, 256, 384, 512, 768, 1024, 1536, 2048, 4096];
+
+  function getActiveDimensions(): number {
+    if (dimsPresetSelect.value === 'custom') {
+      return clampRange(customDimsInput.value, 1, 16384, 1536);
+    }
+    const found = embeddings.find((e) => e.id === dimsPresetSelect.value);
+    return found ? found.dimensions : 1536;
+  }
+
+  function syncUiVisibility() {
+    customDimsWrap.classList.toggle('hidden', dimsPresetSelect.value !== 'custom');
+    const isCustom = customToggle.checked;
+    customFields.classList.toggle('hidden', !isCustom);
+    if (!isCustom) {
+      customManagedInput.value = String(defaults.managedVectorRamPerGbMonthUSD);
+      customVpsInput.value = String(defaults.selfHostedVpsRamPerGbMonthUSD);
+    }
+  }
+
+  function getState() {
+    const custom = Boolean(customToggle.checked);
+    return {
+      vectors: clampNonNeg(vectorCountInput.value, 0),
+      emb: dimsPresetSelect.value,
+      dims: getActiveDimensions(),
+      quant: quantSelect.value in QUANT_BYTES ? quantSelect.value : 'fp32',
+      m: clampRange(hnswMInput.value, 4, 128, 16),
+      meta: clampNonNeg(metadataInput.value, 0),
+      headroom: clampRange(headroomInput.value, 0, 200, 35),
+      budgetVps: Boolean(budgetVpsToggle.checked),
+      custom,
+      managedRate: custom ? clampNonNeg(customManagedInput.value, 0) : defaults.managedVectorRamPerGbMonthUSD,
+      vpsRate: custom ? clampNonNeg(customVpsInput.value, 0) : defaults.selfHostedVpsRamPerGbMonthUSD,
+    };
+  }
+
+  function nextRamTier(gb: number): string {
+    if (gb <= 0) return '0 GB Node';
+    const tier = RAM_TIERS.find((t) => t >= gb);
+    return tier ? `${tier} GB Node` : `${Math.ceil(gb / 512) * 512} GB Cluster`;
+  }
+
+  function update() {
+    const state = getState();
+    headroomReadout.textContent = `${formatNumber(state.headroom, 0)}%`;
+
+    const bytesPerDim = QUANT_BYTES[state.quant] ?? 4;
+    const rawBytes = state.vectors * state.dims * bytesPerDim;
+    const hnswBytes = state.vectors * (state.m * 2 * 4);
+    const metaBytes = state.vectors * state.meta;
+
+    const baseBytes = rawBytes + hnswBytes + metaBytes;
+    const headroomBytes = baseBytes * (state.headroom / 100);
+    const totalBytes = baseBytes + headroomBytes;
+
+    const rawGB = rawBytes / GB_BYTES;
+    const hnswGB = hnswBytes / GB_BYTES;
+    const metaPlusHeadroomGB = (metaBytes + headroomBytes) / GB_BYTES;
+    const headroomGB = headroomBytes / GB_BYTES;
+    const totalGB = totalBytes / GB_BYTES;
+
+    const managedMonthly = totalGB * state.managedRate;
+    const vpsMonthly = totalGB * state.vpsRate;
+    const vpsSavingsPct = safeDiv(managedMonthly - vpsMonthly, managedMonthly, 0) * 100;
+
+    resTotalRam.textContent = `${formatNumber(totalGB, totalGB < 10 ? 2 : 1)} GB`;
+    resRecTier.textContent = nextRamTier(totalGB);
+    resVpsSavingsBadge.textContent =
+      vpsSavingsPct > 0 ? `VPS Saves ${formatPercent(vpsSavingsPct, 0)}` : 'Custom Pricing';
+
+    resRawGb.textContent = `${formatNumber(rawGB, rawGB < 10 ? 2 : 1)} GB`;
+    resRawPct.textContent = `${formatPercent(safeDiv(rawBytes, totalBytes, 0) * 100, 1)} of total`;
+    resGraphMetaGb.textContent = `${formatNumber(hnswGB + metaBytes / GB_BYTES, 2)} GB`;
+    resHeadroomGb.textContent = `+${formatNumber(headroomGB, 2)} GB headroom`;
+
+    resManagedCost.textContent = formatCurrency(managedMonthly);
+    resManagedRate.textContent = `${formatCurrency(state.managedRate)}/GB-mo`;
+    resVpsCost.textContent = formatCurrency(vpsMonthly);
+    resVpsRate.textContent = `${formatCurrency(state.vpsRate)}/GB-mo`;
+
+    const bytesPerVec = safeDiv(totalBytes, state.vectors, 0);
+    resBytesPerVec.textContent = `${formatNumber(bytesPerVec, 0)} B / vector`;
+
+    const pRaw = totalBytes === 0 ? 0 : safeDiv(rawBytes, totalBytes, 0) * 100;
+    const pHnsw = totalBytes === 0 ? 0 : safeDiv(hnswBytes, totalBytes, 0) * 100;
+    const pMetaHead = totalBytes === 0 ? 0 : Math.max(0, 100 - pRaw - pHnsw);
+
+    barRaw.style.width = `${pRaw.toFixed(2)}%`;
+    barHnsw.style.width = `${pHnsw.toFixed(2)}%`;
+    barMetaHead.style.width = `${pMetaHead.toFixed(2)}%`;
+
+    setAffiliateTrigger(state.budgetVps ? 'budget_vps' : null);
+    writeQueryState(state);
+  }
+
+  const initial = readQueryState(DEFAULTS);
+  vectorCountInput.value = String(clampNonNeg(initial.vectors, DEFAULTS.vectors));
+  const validPreset = initial.emb === 'custom' || embeddings.some((e) => e.id === initial.emb);
+  dimsPresetSelect.value = validPreset ? initial.emb : DEFAULTS.emb;
+  customDimsInput.value = String(clampRange(initial.dims, 1, 16384, DEFAULTS.dims));
+  quantSelect.value = initial.quant in QUANT_BYTES ? initial.quant : DEFAULTS.quant;
+  hnswMInput.value = String(clampRange(initial.m, 4, 128, DEFAULTS.m));
+  metadataInput.value = String(clampNonNeg(initial.meta, DEFAULTS.meta));
+  headroomInput.value = String(clampRange(initial.headroom, 0, 200, DEFAULTS.headroom));
+  budgetVpsToggle.checked = Boolean(initial.budgetVps);
+  customToggle.checked = Boolean(initial.custom);
+  syncUiVisibility();
+  if (initial.custom) {
+    customManagedInput.value = String(clampNonNeg(initial.managedRate, DEFAULTS.managedRate));
+    customVpsInput.value = String(clampNonNeg(initial.vpsRate, DEFAULTS.vpsRate));
+  }
+
+  dimsPresetSelect.addEventListener('change', () => {
+    syncUiVisibility();
+    update();
+  });
+
+  customToggle.addEventListener('change', () => {
+    syncUiVisibility();
+    update();
+  });
+
+  budgetVpsToggle.addEventListener('change', update);
+
+  [
+    vectorCountInput,
+    customDimsInput,
+    quantSelect,
+    hnswMInput,
+    metadataInput,
+    headroomInput,
+    customManagedInput,
+    customVpsInput,
+  ].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  bindShareButton(() => getState());
+  update();
+</script>

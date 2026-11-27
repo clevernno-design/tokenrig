@@ -1,0 +1,448 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why reserve 25% free space on an NVMe SSD for local AI models?',
+    answer:
+      'TLC and QLC NVMe drives rely on dynamic pseudo-SLC write caching and garbage collection. Once an SSD crosses 75%–80% capacity, sequential write speeds drop sharply during model downloads and OS swap performance degrades.',
+  },
+  {
+    question: 'Why does a 2TB SSD show roughly 1,862 GB of usable space?',
+    answer:
+      'Storage manufacturers market drives in base-10 terabytes (1 TB = 10^12 bytes), whereas operating systems and model weights report binary gibibytes (1 GiB = 1024^3 bytes). A 2TB drive provides roughly 1,862 GiB before filesystem formatting.',
+  },
+  {
+    question: 'How much extra disk space do LoRA adapters and HuggingFace caches take?',
+    answer:
+      'While GGUF inference weights are static, keeping Safetensors base checkpoints for fine-tuning, tokenizer files, quantized variants, and HuggingFace ~/.cache/huggingface snapshots easily adds 30–150 GB beyond the active weights.',
+  },
+  {
+    question: 'Why are HuggingFace downloads slower than my ISP gigabit rating?',
+    answer:
+      'TCP/TLS framing, CDN peering congestion, parallel chunk checksums, and NVMe disk flush overhead typically cap real-world sustained throughput at 75%–90% of your advertised ISP Mbps bandwidth.',
+  },
+];
+
+const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+const defaultSelectedIds = ['preset-8b', 'preset-32b', 'preset-70b'];
+---
+
+<CalculatorLayout slug="model-ssd-download-calculator" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <div class="min-w-0">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <label class="calc-label !mb-0">Local Model Library Presets</label>
+        <span id="ssd-count-badge" class="text-xs font-mono text-cyan-400 tabular-nums">3 selected</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
+        {
+          pricingData.localModelPresets.map((m) => (
+            <label class="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-xs text-zinc-200 cursor-pointer hover:border-zinc-700 min-w-0">
+              <span class="flex items-center gap-2 min-w-0">
+                <input
+                  type="checkbox"
+                  name="ssd-preset"
+                  value={m.id}
+                  checked={defaultSelectedIds.includes(m.id)}
+                  class="ssd-preset-cb h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 shrink-0"
+                />
+                <span class="truncate">{m.name}</span>
+              </span>
+              <span class="font-mono text-[11px] text-zinc-400 shrink-0 tabular-nums">
+                {m.totalParamsB}B
+              </span>
+            </label>
+          ))
+        }
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="ssd-quant">Checkpoint Format / Quantization</label>
+        <select id="ssd-quant" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.quantizations.map((q) => (
+              <option value={q.id} selected={q.id === defaultQuant.id}>
+                {q.name} ({q.bytesPerParam} B/param)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="ssd-lora-cache">LoRA, Datasets &amp; HF Cache (GB)</label>
+        <input
+          id="ssd-lora-cache"
+          type="number"
+          min="0"
+          max="10000"
+          step="5"
+          value="40"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="ssd-speed-mbps">Internet Download Speed (Mbps)</label>
+        <input
+          id="ssd-speed-mbps"
+          type="number"
+          min="5"
+          max="25000"
+          step="25"
+          value="500"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="ssd-headroom">NVMe Free-Space Headroom (%)</label>
+          <span id="ssd-headroom-badge" class="text-xs font-mono text-cyan-400 tabular-nums">
+            {pricingData.defaults.nvmeHeadroomPct}%
+          </span>
+        </div>
+        <input
+          id="ssd-headroom"
+          type="number"
+          min="0"
+          max="60"
+          step="5"
+          value={pricingData.defaults.nvmeHeadroomPct}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Storage & Protocol Override Toggle -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <span class="text-xs font-medium text-zinc-200">
+          Custom Checkpoints &amp; Protocol Efficiency Override
+        </span>
+        <input
+          id="ssd-custom-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+
+      <div id="ssd-custom-panel" class="hidden mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+        <div class="min-w-0">
+          <label class="calc-label" for="ssd-extra-gb">Extra Custom Models (GB)</label>
+          <input
+            id="ssd-extra-gb"
+            type="number"
+            min="0"
+            max="20000"
+            step="5"
+            value="0"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="ssd-protocol-eff">Protocol / CDN Efficiency (%)</label>
+          <input
+            id="ssd-protocol-eff"
+            type="number"
+            min="20"
+            max="98"
+            step="1"
+            value="85"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results (<= 430px) -->
+  <div slot="results" class="space-y-2.5 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          Recommended NVMe SSD Tier
+        </span>
+        <span
+          id="res-ssd-eff-speed"
+          class="inline-flex items-center rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-300 tabular-nums"
+        >
+          53.1 MB/s sustained
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-ssd-tier" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums">
+          1 TB NVMe SSD
+        </span>
+        <span id="res-provisioned-gb" class="text-xs font-mono text-zinc-300 tabular-nums">
+          0.0 GB needed
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Raw Model Weights</div>
+        <div id="res-raw-models" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0.0 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Realistic Download ETA</div>
+        <div id="res-download-eta" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          0s
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">LoRA &amp; HF Cache</div>
+        <div id="res-cache-gb" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0.0 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">NVMe Wear Headroom</div>
+        <div id="res-headroom-gb" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          0.0 GB
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Storage Footprint Breakdown</span>
+        <span id="res-raw-total" class="font-mono tabular-nums text-zinc-300">0 GB raw</span>
+      </div>
+      <div class="h-3 w-full overflow-hidden rounded-full bg-zinc-800 flex">
+        <div id="bar-models" class="h-full bg-emerald-500 transition-all duration-150" style="width: 55%"></div>
+        <div id="bar-cache" class="h-full bg-cyan-400 transition-all duration-150" style="width: 20%"></div>
+        <div id="bar-headroom" class="h-full bg-amber-400 transition-all duration-150" style="width: 25%"></div>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-300 tabular-nums">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          Weights <span id="legend-models" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-cyan-400"></span>
+          Cache <span id="legend-cache" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+          Headroom <span id="legend-headroom" class="text-zinc-400">0%</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3 min-w-0">
+    <p>
+      Total provisioned NVMe capacity sums every selected model weight file, LoRA/dataset cache, and SLC/TRIM headroom, then maps against binary usable SSD capacity (1 TB &approx; 931 GiB):
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+      <div>Weights_GiB = &Sigma; (Total_Params_B &times; 10<sup>9</sup> &times; Bytes_Per_Param) / 1024<sup>3</sup> + Custom_GiB</div>
+      <div class="mt-1">Provisioned_GiB = (Weights_GiB + Cache_GiB) &times; (1 + Headroom_Pct / 100)</div>
+      <div class="mt-1">Download_Seconds = (Weights_GiB &times; 1024<sup>3</sup> &times; 8) / (Mbps &times; 10<sup>6</sup> &times; Protocol_Efficiency)</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      Download ETA models checkpoint weights over your effective TCP/CDN throughput (default 85% of advertised ISP Mbps). Zero throughput or empty selections are safely guarded against division by zero.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatNumber,
+    formatPercent,
+    formatDuration,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+
+  const DEFAULTS = {
+    presets: 'preset-8b,preset-32b,preset-70b',
+    quant: defaultQuant.id,
+    cache: 40,
+    mbps: 500,
+    headroom: pricingData.defaults.nvmeHeadroomPct,
+    custom: false,
+    extraGb: 0,
+    protEff: 85,
+  };
+
+  const presetCheckboxes = Array.from(
+    document.querySelectorAll<HTMLInputElement>('.ssd-preset-cb')
+  );
+
+  const els = {
+    countBadge: document.getElementById('ssd-count-badge') as HTMLElement,
+    quant: document.getElementById('ssd-quant') as HTMLSelectElement,
+    cache: document.getElementById('ssd-lora-cache') as HTMLInputElement,
+    mbps: document.getElementById('ssd-speed-mbps') as HTMLInputElement,
+    headroom: document.getElementById('ssd-headroom') as HTMLInputElement,
+    headroomBadge: document.getElementById('ssd-headroom-badge') as HTMLElement,
+    customToggle: document.getElementById('ssd-custom-toggle') as HTMLInputElement,
+    customPanel: document.getElementById('ssd-custom-panel') as HTMLElement,
+    extraGb: document.getElementById('ssd-extra-gb') as HTMLInputElement,
+    protEff: document.getElementById('ssd-protocol-eff') as HTMLInputElement,
+    resTier: document.getElementById('res-ssd-tier') as HTMLElement,
+    resEffSpeed: document.getElementById('res-ssd-eff-speed') as HTMLElement,
+    resProvisioned: document.getElementById('res-provisioned-gb') as HTMLElement,
+    resRawModels: document.getElementById('res-raw-models') as HTMLElement,
+    resEta: document.getElementById('res-download-eta') as HTMLElement,
+    resCacheGb: document.getElementById('res-cache-gb') as HTMLElement,
+    resHeadroomGb: document.getElementById('res-headroom-gb') as HTMLElement,
+    resRawTotal: document.getElementById('res-raw-total') as HTMLElement,
+    barModels: document.getElementById('bar-models') as HTMLElement,
+    barCache: document.getElementById('bar-cache') as HTMLElement,
+    barHeadroom: document.getElementById('bar-headroom') as HTMLElement,
+    legendModels: document.getElementById('legend-models') as HTMLElement,
+    legendCache: document.getElementById('legend-cache') as HTMLElement,
+    legendHeadroom: document.getElementById('legend-headroom') as HTMLElement,
+  };
+
+  function getSelectedPresetIds(): string[] {
+    return presetCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+  }
+
+  function getSsdTierLabel(requiredGib: number): string {
+    if (requiredGib <= 0) return '1 TB NVMe SSD';
+    if (requiredGib <= 931) return '1 TB NVMe SSD';
+    if (requiredGib <= 1862) return '2 TB NVMe SSD';
+    if (requiredGib <= 3725) return '4 TB NVMe SSD';
+    if (requiredGib <= 7450) return '8 TB NVMe SSD';
+    return 'Dual 8 TB NVMe / NAS';
+  }
+
+  function getState() {
+    const selectedIds = getSelectedPresetIds();
+    return {
+      presets: selectedIds.length > 0 ? selectedIds.join(',') : 'none',
+      quant: els.quant.value,
+      cache: clampRange(els.cache.value, 0, 10000, 40),
+      mbps: clampRange(els.mbps.value, 5, 25000, 500),
+      headroom: clampRange(els.headroom.value, 0, 60, pricingData.defaults.nvmeHeadroomPct),
+      custom: els.customToggle.checked,
+      extraGb: clampRange(els.extraGb.value, 0, 20000, 0),
+      protEff: clampRange(els.protEff.value, 20, 98, 85),
+    };
+  }
+
+  function recalculate(persistUrl = false) {
+    const state = getState();
+    els.customPanel.classList.toggle('hidden', !state.custom);
+
+    const selectedIds = getSelectedPresetIds();
+    const quantObj =
+      pricingData.quantizations.find((q) => q.id === state.quant) ?? defaultQuant;
+    const gibDivisor = 1024 * 1024 * 1024;
+
+    let presetWeightsGB = 0;
+    for (const id of selectedIds) {
+      const m = pricingData.localModelPresets.find((item) => item.id === id);
+      if (m) {
+        presetWeightsGB += (m.totalParamsB * 1e9 * quantObj.bytesPerParam) / gibDivisor;
+      }
+    }
+
+    const extraModelsGB = state.custom ? state.extraGb : 0;
+    const rawModelsGB = presetWeightsGB + extraModelsGB;
+    const rawFootprintGB = rawModelsGB + state.cache;
+    const headroomBufferGB = rawFootprintGB * (state.headroom / 100);
+    const provisionedGB = rawFootprintGB + headroomBufferGB;
+
+    const protEffRatio = (state.custom ? state.protEff : 85) / 100;
+    const effectiveMbps = state.mbps * protEffRatio;
+    const effectiveMBps = effectiveMbps / 8;
+    const bytesToDownload = rawModelsGB * gibDivisor;
+    const effectiveBytesPerSec = (effectiveMbps * 1e6) / 8;
+    const downloadSeconds = safeDiv(bytesToDownload, effectiveBytesPerSec, 0);
+
+    els.countBadge.textContent = `${selectedIds.length} selected`;
+    els.headroomBadge.textContent = formatPercent(state.headroom, 0);
+    els.resTier.textContent = getSsdTierLabel(provisionedGB);
+    els.resEffSpeed.textContent = `${formatNumber(effectiveMBps, 1)} MB/s sustained`;
+    els.resProvisioned.textContent = `${formatNumber(provisionedGB, 1)} GB needed`;
+
+    els.resRawModels.textContent = `${formatNumber(rawModelsGB, 1)} GB`;
+    els.resEta.textContent = formatDuration(downloadSeconds);
+    els.resCacheGb.textContent = `${formatNumber(state.cache, 1)} GB`;
+    els.resHeadroomGb.textContent = `${formatNumber(headroomBufferGB, 1)} GB`;
+    els.resRawTotal.textContent = `${formatNumber(rawFootprintGB, 1)} GB raw`;
+
+    const modelsPct = safeDiv(rawModelsGB, provisionedGB, 0) * 100;
+    const cachePct = safeDiv(state.cache, provisionedGB, 0) * 100;
+    const headroomPct = provisionedGB > 0 ? Math.max(0, 100 - modelsPct - cachePct) : 0;
+
+    els.barModels.style.width = `${modelsPct.toFixed(2)}%`;
+    els.barCache.style.width = `${cachePct.toFixed(2)}%`;
+    els.barHeadroom.style.width = `${headroomPct.toFixed(2)}%`;
+
+    els.legendModels.textContent = formatPercent(modelsPct, 0);
+    els.legendCache.textContent = formatPercent(cachePct, 0);
+    els.legendHeadroom.textContent = formatPercent(headroomPct, 0);
+
+    if (persistUrl) {
+      writeQueryState(state);
+    }
+  }
+
+  function applyQueryState() {
+    const restored = readQueryState(DEFAULTS);
+    const activeIds =
+      restored.presets === 'none'
+        ? []
+        : String(restored.presets)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    presetCheckboxes.forEach((cb) => {
+      cb.checked = activeIds.includes(cb.value);
+    });
+    if (pricingData.quantizations.some((q) => q.id === restored.quant)) {
+      els.quant.value = restored.quant;
+    }
+    els.cache.value = String(clampRange(restored.cache, 0, 10000, 40));
+    els.mbps.value = String(clampRange(restored.mbps, 5, 25000, 500));
+    els.headroom.value = String(
+      clampRange(restored.headroom, 0, 60, pricingData.defaults.nvmeHeadroomPct)
+    );
+    els.customToggle.checked = Boolean(restored.custom);
+    els.extraGb.value = String(clampRange(restored.extraGb, 0, 20000, 0));
+    els.protEff.value = String(clampRange(restored.protEff, 20, 98, 85));
+  }
+
+  const controls: Array<HTMLElement> = [
+    ...presetCheckboxes,
+    els.quant,
+    els.cache,
+    els.mbps,
+    els.headroom,
+    els.customToggle,
+    els.extraGb,
+    els.protEff,
+  ];
+
+  controls.forEach((el) => {
+    const handler = () => recalculate(true);
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  applyQueryState();
+  recalculate(false);
+  bindShareButton(() => getState());
+</script>

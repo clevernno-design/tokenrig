@@ -1,0 +1,503 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  tier: m.tier,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+}));
+
+const defaultFrontierId = 'claude-opus-4-5';
+const defaultFastId = 'gpt-4.1-mini';
+const defaultRouterId = 'gpt-4.1-nano';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'What percentage of LLM traffic can typically be routed to a fast mini model?',
+    answer:
+      'In production SaaS and customer support workloads, 65% to 85% of queries are classification, extraction, formatting, or straightforward Q&A that fast mini models handle reliably, leaving only complex multi-step reasoning for frontier models.',
+  },
+  {
+    question: 'Does adding a lightweight classifier LLM eat into routing savings?',
+    answer:
+      'Usually no. A 150-token classification prompt on a nano-tier model costs fractions of a cent per thousand requests—often under 1% of the savings gained by offloading traffic from a frontier reasoning model.',
+  },
+  {
+    question: 'Should I use an LLM router or deterministic heuristics?',
+    answer:
+      'Use deterministic rules (prompt length, endpoint route, regex intent, or user tier) whenever possible for zero added latency and zero classifier token overhead. Use a nano classifier when semantic complexity cannot be inferred from metadata.',
+  },
+  {
+    question: 'What happens if the fast model fails or returns low-confidence output?',
+    answer:
+      'Implement a cascade fallback that escalates low-confidence or schema-validation failures to the frontier model. Model that fallback traffic by lowering the Fast Model Traffic % slider by 5 to 10 percentage points.',
+  },
+];
+---
+
+<CalculatorLayout slug="multi-model-routing-savings" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Frontier & Fast Model Selectors -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="frontier-select" class="calc-label">Primary Frontier Model</label>
+        <select id="frontier-select" class="w-full px-3 py-2 text-sm">
+          {
+            models.map((m) => (
+              <option value={m.id} selected={m.id === defaultFrontierId}>
+                {m.name} (${m.inputPer1M.toFixed(2)} / ${m.outputPer1M.toFixed(2)})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="fast-select" class="calc-label">Fast / Low-Cost Routed Model</label>
+        <select id="fast-select" class="w-full px-3 py-2 text-sm">
+          {
+            models.map((m) => (
+              <option value={m.id} selected={m.id === defaultFastId}>
+                {m.name} (${m.inputPer1M.toFixed(2)} / ${m.outputPer1M.toFixed(2)})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate Override ($ / 1M tokens)</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-frontier-in" class="calc-label">Frontier In</label>
+          <input id="custom-frontier-in" type="number" min="0" step="0.01" value="5.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-frontier-out" class="calc-label">Frontier Out</label>
+          <input id="custom-frontier-out" type="number" min="0" step="0.01" value="25.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-fast-in" class="calc-label">Fast In</label>
+          <input id="custom-fast-in" type="number" min="0" step="0.01" value="0.40" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-fast-out" class="calc-label">Fast Out</label>
+          <input id="custom-fast-out" type="number" min="0" step="0.01" value="1.60" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Traffic Split Slider -->
+    <div class="min-w-0">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <label for="fast-pct-input" class="text-xs font-medium text-zinc-400">Traffic Routed to Fast Model (%)</label>
+        <span id="split-badge" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">75% Fast / 25% Frontier</span>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <input id="fast-pct-slider" type="range" min="0" max="100" step="1" value="75" class="flex-1 min-w-0" />
+        <input id="fast-pct-input" type="number" min="0" max="100" step="1" value="75" class="w-20 px-2.5 py-1.5 text-sm shrink-0" />
+      </div>
+    </div>
+
+    <!-- Volume & Token Inputs -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="monthly-requests" class="calc-label">Monthly Requests</label>
+        <input id="monthly-requests" type="number" min="0" step="10000" value="500000" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="input-tokens" class="calc-label">Avg Input Tokens / Req</label>
+        <input id="input-tokens" type="number" min="0" step="50" value="1500" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Avg Output Tokens / Req</label>
+        <input id="output-tokens" type="number" min="0" step="50" value="450" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Optional Lightweight Router Classifier Overhead -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0 space-y-2.5">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="router-toggle"
+          type="checkbox"
+          checked
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Include Lightweight Classifier Overhead</span>
+      </label>
+
+      <div id="router-panel" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+        <div class="min-w-0 sm:col-span-2">
+          <label for="router-model" class="calc-label">Classifier Model</label>
+          <select id="router-model" class="w-full px-2.5 py-1.5 text-sm">
+            {
+              models.map((m) => (
+                <option value={m.id} selected={m.id === defaultRouterId}>
+                  {m.name} (${m.inputPer1M.toFixed(2)} in)
+                </option>
+              ))
+            }
+          </select>
+        </div>
+        <div class="min-w-0">
+          <label for="router-tokens" class="calc-label">Classifier Tokens / Req</label>
+          <input id="router-tokens" type="number" min="0" step="25" value="150" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <!-- Primary KPI Banner -->
+    <div id="res-banner" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Monthly Routing Savings</span>
+        <span id="res-savings-pct" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-emerald-300 tabular-nums">
+          0.0% cut
+        </span>
+      </div>
+      <div id="res-monthly-savings" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        $0.00
+      </div>
+      <p id="res-savings-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        Annualized savings: $0.00/yr
+      </p>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">100% Frontier Baseline</div>
+        <div id="res-baseline-cost" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Routed Monthly Cost</div>
+        <div id="res-routed-cost" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Blended / 1K Requests</div>
+        <div id="res-blended-1k" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Baseline / 1K Requests</div>
+        <div id="res-baseline-1k" class="mt-0.5 text-base font-semibold text-zinc-300 tabular-nums">$0.00</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar + Legend -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Routed Monthly Spend Split</span>
+        <span id="res-router-note" class="font-mono text-zinc-400 tabular-nums">Classifier: $0.00/mo</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-frontier" class="bg-cyan-400 transition-all duration-200" style="width: 50%"></div>
+        <div id="bar-fast" class="bg-emerald-400 transition-all duration-200" style="width: 45%"></div>
+        <div id="bar-router" class="bg-amber-400 transition-all duration-200" style="width: 5%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Frontier <strong id="leg-frontier" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Fast <strong id="leg-fast" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Router <strong id="leg-router" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      The baseline routes 100% of monthly requests <code>R</code> to the Primary Frontier model. The Tiered Router routes share <code>p</code> to the Fast model and <code>(1 − p)</code> to the Frontier model, optionally adding classifier token overhead per request.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      Routed_Cost = R · [(1 − p)·Cost_Frontier + p·Cost_Fast + Cost_Classifier]
+    </div>
+    <p>
+      Blended cost per 1,000 requests is computed as <code>Routed_Cost / (R / 1,000)</code> with zero-division safeguards when monthly request volume is zero. When the classifier is enabled, each request adds the selected classifier model's input token cost plus a 10-token routing label output.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="routing-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface RouteModel {
+    id: string;
+    name: string;
+    provider: string;
+    tier: string;
+    inputPer1M: number;
+    outputPer1M: number;
+  }
+
+  const dataEl = document.getElementById('routing-models-data');
+  const models: RouteModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as RouteModel[]) : [];
+  const modelMap = new Map(models.map((m) => [m.id, m]));
+
+  const frontierSelect = document.getElementById('frontier-select') as HTMLSelectElement | null;
+  const fastSelect = document.getElementById('fast-select') as HTMLSelectElement | null;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel') as HTMLElement | null;
+  const cFrontierIn = document.getElementById('custom-frontier-in') as HTMLInputElement | null;
+  const cFrontierOut = document.getElementById('custom-frontier-out') as HTMLInputElement | null;
+  const cFastIn = document.getElementById('custom-fast-in') as HTMLInputElement | null;
+  const cFastOut = document.getElementById('custom-fast-out') as HTMLInputElement | null;
+
+  const fastPctSlider = document.getElementById('fast-pct-slider') as HTMLInputElement | null;
+  const fastPctInput = document.getElementById('fast-pct-input') as HTMLInputElement | null;
+  const splitBadge = document.getElementById('split-badge');
+  const monthlyReqEl = document.getElementById('monthly-requests') as HTMLInputElement | null;
+  const inputTokEl = document.getElementById('input-tokens') as HTMLInputElement | null;
+  const outputTokEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+
+  const routerToggle = document.getElementById('router-toggle') as HTMLInputElement | null;
+  const routerPanel = document.getElementById('router-panel') as HTMLElement | null;
+  const routerModelEl = document.getElementById('router-model') as HTMLSelectElement | null;
+  const routerTokEl = document.getElementById('router-tokens') as HTMLInputElement | null;
+
+  const resBanner = document.getElementById('res-banner');
+  const resMonthlySavings = document.getElementById('res-monthly-savings');
+  const resSavingsPct = document.getElementById('res-savings-pct');
+  const resSavingsSub = document.getElementById('res-savings-sub');
+  const resBaseline = document.getElementById('res-baseline-cost');
+  const resRouted = document.getElementById('res-routed-cost');
+  const resBlended1k = document.getElementById('res-blended-1k');
+  const resBaseline1k = document.getElementById('res-baseline-1k');
+  const resRouterNote = document.getElementById('res-router-note');
+
+  const barFrontier = document.getElementById('bar-frontier') as HTMLElement | null;
+  const barFast = document.getElementById('bar-fast') as HTMLElement | null;
+  const barRouter = document.getElementById('bar-router') as HTMLElement | null;
+  const legFrontier = document.getElementById('leg-frontier');
+  const legFast = document.getElementById('leg-fast');
+  const legRouter = document.getElementById('leg-router');
+
+  const defaults = {
+    frontier: 'claude-opus-4-5',
+    fast: 'gpt-4.1-mini',
+    custom: false,
+    cfin: 5.0,
+    cfout: 25.0,
+    csin: 0.4,
+    csout: 1.6,
+    fastPct: 75,
+    req: 500000,
+    inTok: 1500,
+    outTok: 450,
+    useRouter: true,
+    routerModel: 'gpt-4.1-nano',
+    routerTok: 150,
+  };
+
+  function syncCustomFromModels() {
+    const f = modelMap.get(frontierSelect?.value || defaults.frontier) ?? models[0];
+    const s = modelMap.get(fastSelect?.value || defaults.fast) ?? models[0];
+    if (f && cFrontierIn && cFrontierOut) {
+      cFrontierIn.value = String(f.inputPer1M);
+      cFrontierOut.value = String(f.outputPer1M);
+    }
+    if (s && cFastIn && cFastOut) {
+      cFastIn.value = String(s.inputPer1M);
+      cFastOut.value = String(s.outputPer1M);
+    }
+  }
+
+  function getState() {
+    return {
+      frontier: frontierSelect?.value || defaults.frontier,
+      fast: fastSelect?.value || defaults.fast,
+      custom: Boolean(customToggle?.checked),
+      cfin: clampNonNeg(cFrontierIn?.value, defaults.cfin),
+      cfout: clampNonNeg(cFrontierOut?.value, defaults.cfout),
+      csin: clampNonNeg(cFastIn?.value, defaults.csin),
+      csout: clampNonNeg(cFastOut?.value, defaults.csout),
+      fastPct: clampRange(fastPctInput?.value, 0, 100, defaults.fastPct),
+      req: clampNonNeg(monthlyReqEl?.value, defaults.req),
+      inTok: clampNonNeg(inputTokEl?.value, defaults.inTok),
+      outTok: clampNonNeg(outputTokEl?.value, defaults.outTok),
+      useRouter: Boolean(routerToggle?.checked),
+      routerModel: routerModelEl?.value || defaults.routerModel,
+      routerTok: clampNonNeg(routerTokEl?.value, defaults.routerTok),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    if (frontierSelect && modelMap.has(s.frontier)) frontierSelect.value = s.frontier;
+    if (fastSelect && modelMap.has(s.fast)) fastSelect.value = s.fast;
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (cFrontierIn) cFrontierIn.value = String(s.cfin);
+    if (cFrontierOut) cFrontierOut.value = String(s.cfout);
+    if (cFastIn) cFastIn.value = String(s.csin);
+    if (cFastOut) cFastOut.value = String(s.csout);
+    const pct = clampRange(s.fastPct, 0, 100, defaults.fastPct);
+    if (fastPctInput) fastPctInput.value = String(pct);
+    if (fastPctSlider) fastPctSlider.value = String(pct);
+    if (monthlyReqEl) monthlyReqEl.value = String(s.req);
+    if (inputTokEl) inputTokEl.value = String(s.inTok);
+    if (outputTokEl) outputTokEl.value = String(s.outTok);
+    if (routerToggle) routerToggle.checked = s.useRouter;
+    if (routerPanel) routerPanel.classList.toggle('hidden', !s.useRouter);
+    if (routerModelEl && modelMap.has(s.routerModel)) routerModelEl.value = s.routerModel;
+    if (routerTokEl) routerTokEl.value = String(s.routerTok);
+  }
+
+  function calculate() {
+    const s = getState();
+    const fModel = modelMap.get(s.frontier) ?? models[0];
+    const sModel = modelMap.get(s.fast) ?? models[0];
+    const rModel = modelMap.get(s.routerModel) ?? models[0];
+
+    const useCustom = s.custom;
+    const fIn = useCustom ? s.cfin : (fModel?.inputPer1M ?? 0);
+    const fOut = useCustom ? s.cfout : (fModel?.outputPer1M ?? 0);
+    const sIn = useCustom ? s.csin : (sModel?.inputPer1M ?? 0);
+    const sOut = useCustom ? s.csout : (sModel?.outputPer1M ?? 0);
+
+    if (customPanel) customPanel.classList.toggle('hidden', !useCustom);
+    if (routerPanel) routerPanel.classList.toggle('hidden', !s.useRouter);
+
+    const fastShare = s.fastPct / 100;
+    const frontierShare = 1 - fastShare;
+    if (splitBadge) {
+      splitBadge.textContent = `${formatNumber(s.fastPct, 0)}% Fast / ${formatNumber(100 - s.fastPct, 0)}% Frontier`;
+    }
+
+    const frontierCostPerReq = (s.inTok / 1_000_000) * fIn + (s.outTok / 1_000_000) * fOut;
+    const fastCostPerReq = (s.inTok / 1_000_000) * sIn + (s.outTok / 1_000_000) * sOut;
+
+    const baselineMonthly = s.req * frontierCostPerReq;
+    const frontierSpendMo = s.req * frontierShare * frontierCostPerReq;
+    const fastSpendMo = s.req * fastShare * fastCostPerReq;
+    const routerSpendMo = s.useRouter
+      ? s.req * ((s.routerTok / 1_000_000) * (rModel?.inputPer1M ?? 0) + (10 / 1_000_000) * (rModel?.outputPer1M ?? 0))
+      : 0;
+
+    const routedMonthly = frontierSpendMo + fastSpendMo + routerSpendMo;
+    const monthlySavings = baselineMonthly - routedMonthly;
+    const savingsPct = safeDiv(monthlySavings, baselineMonthly, 0) * 100;
+
+    const blended1k = safeDiv(routedMonthly, s.req / 1000, 0);
+    const baseline1k = safeDiv(baselineMonthly, s.req / 1000, 0);
+
+    if (resMonthlySavings) resMonthlySavings.textContent = formatCurrency(monthlySavings);
+    if (resSavingsPct) {
+      resSavingsPct.textContent =
+        monthlySavings >= 0 ? `${formatPercent(savingsPct, 1)} cut` : `${formatPercent(Math.abs(savingsPct), 1)} higher`;
+      resSavingsPct.className =
+        monthlySavings >= 0
+          ? 'rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-emerald-300 tabular-nums'
+          : 'rounded bg-rose-950/90 px-2 py-0.5 text-[11px] font-mono text-rose-300 tabular-nums';
+    }
+    if (resBanner) {
+      resBanner.className =
+        monthlySavings >= 0
+          ? 'rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0'
+          : 'rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 min-w-0';
+    }
+    if (resSavingsSub) resSavingsSub.textContent = `Annualized savings: ${formatCurrency(monthlySavings * 12)}/yr`;
+
+    if (resBaseline) resBaseline.textContent = formatCurrency(baselineMonthly);
+    if (resRouted) resRouted.textContent = formatCurrency(routedMonthly);
+    if (resBlended1k) resBlended1k.textContent = formatCurrency(blended1k);
+    if (resBaseline1k) resBaseline1k.textContent = formatCurrency(baseline1k);
+    if (resRouterNote) resRouterNote.textContent = `Classifier: ${formatCurrency(routerSpendMo)}/mo`;
+
+    const pFrontier = safeDiv(frontierSpendMo, routedMonthly, 0) * 100;
+    const pFast = safeDiv(fastSpendMo, routedMonthly, 0) * 100;
+    const pRouter = safeDiv(routerSpendMo, routedMonthly, 0) * 100;
+
+    if (barFrontier) barFrontier.style.width = `${pFrontier.toFixed(2)}%`;
+    if (barFast) barFast.style.width = `${pFast.toFixed(2)}%`;
+    if (barRouter) barRouter.style.width = `${pRouter.toFixed(2)}%`;
+    if (legFrontier) legFrontier.textContent = formatPercent(pFrontier, 0);
+    if (legFast) legFast.textContent = formatPercent(pFast, 0);
+    if (legRouter) legRouter.textContent = formatPercent(pRouter, 0);
+  }
+
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  if (!initialState.custom) {
+    syncCustomFromModels();
+  }
+  calculate();
+
+  [frontierSelect, fastSelect].forEach((sel) => {
+    sel?.addEventListener('change', () => {
+      if (!customToggle?.checked) syncCustomFromModels();
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  customToggle?.addEventListener('change', () => {
+    if (customToggle.checked && (frontierSelect?.value !== defaults.frontier || fastSelect?.value !== defaults.fast)) {
+      syncCustomFromModels();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  fastPctSlider?.addEventListener('input', () => {
+    if (fastPctInput && fastPctSlider) fastPctInput.value = fastPctSlider.value;
+    calculate();
+    writeQueryState(getState());
+  });
+
+  fastPctInput?.addEventListener('input', () => {
+    if (fastPctSlider && fastPctInput) fastPctSlider.value = String(clampRange(fastPctInput.value, 0, 100, 75));
+    calculate();
+    writeQueryState(getState());
+  });
+
+  [cFrontierIn, cFrontierOut, cFastIn, cFastOut, monthlyReqEl, inputTokEl, outputTokEl, routerToggle, routerModelEl, routerTokEl].forEach(
+    (el) => {
+      el?.addEventListener('input', () => {
+        calculate();
+        writeQueryState(getState());
+      });
+      el?.addEventListener('change', () => {
+        calculate();
+        writeQueryState(getState());
+      });
+    }
+  );
+
+  bindShareButton(() => getState());
+</script>

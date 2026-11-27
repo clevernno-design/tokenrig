@@ -1,0 +1,471 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const embeddings = pricingData.embeddings;
+const defaultModel = embeddings[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why does chunk overlap inflate RAG embedding token counts?',
+    answer:
+      'Overlap duplicates boundary tokens across adjacent chunks so context is preserved at split points. A 15% overlap multiplies effective indexed tokens by 1 / (1 - 0.15) = 1.176x, increasing both your embedding bill and total vector count.',
+  },
+  {
+    question: 'How many tokens are in 1 MB of plain text for RAG indexing?',
+    answer:
+      'English prose averages roughly 4 UTF-8 bytes per token, meaning 1 MB (1,000,000 bytes) of extracted text equals approximately 250,000 tokens. Code, JSON, and dense tables can run slightly higher at 280,000–330,000 tokens per MB.',
+  },
+  {
+    question: 'What is a typical monthly document churn rate for enterprise knowledge bases?',
+    answer:
+      'Most active SaaS knowledge bases, support docs, and Notion/Confluence workspaces see 10% to 25% monthly document churn. Re-embedding only changed documents via content hashing avoids paying 100% full-corpus re-indexing fees every month.',
+  },
+  {
+    question: 'How does chunk size affect my vector database RAM footprint?',
+    answer:
+      'Smaller chunks (256–512 tokens) produce 2x to 4x more vectors for the same corpus than 1024-token chunks. More vectors directly increase HNSW graph and metadata RAM requirements even though the embedding API token cost stays identical.',
+  },
+];
+---
+
+<CalculatorLayout slug="rag-embeddings-indexing-cost" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="sm:col-span-2 min-w-0">
+        <label for="emb-model" class="calc-label">Embedding Model</label>
+        <select id="emb-model" class="w-full px-3 py-2 text-sm">
+          {
+            embeddings.map((emb) => (
+              <option value={emb.id} selected={emb.id === defaultModel.id}>
+                {emb.name} — ${emb.costPer1M.toFixed(3)} / 1M tokens ({emb.dimensions}d)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="sm:col-span-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="calc-label mb-0">Initial Corpus Input Mode</span>
+          <div class="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+            <button
+              type="button"
+              id="mode-mb-btn"
+              class="rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer"
+            >
+              Text Size (MB)
+            </button>
+            <button
+              type="button"
+              id="mode-docs-btn"
+              class="rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              Docs &times; Tokens
+            </button>
+          </div>
+        </div>
+
+        <div id="corpus-mb-panel" class="min-w-0">
+          <label for="corpus-mb" class="sr-only">Initial Corpus Size (MB of extracted text)</label>
+          <input
+            id="corpus-mb"
+            type="number"
+            min="0"
+            max="1000000"
+            step="10"
+            value="250"
+            class="w-full px-3 py-2 text-sm"
+          />
+          <p class="mt-1 text-[11px] text-zinc-500">Extracted plain text (~250,000 tokens per MB)</p>
+        </div>
+
+        <div id="corpus-docs-panel" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label for="doc-count" class="calc-label">Document Count</label>
+            <input
+              id="doc-count"
+              type="number"
+              min="0"
+              max="100000000"
+              step="1000"
+              value="50000"
+              class="w-full px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="min-w-0">
+            <label for="tokens-per-doc" class="calc-label">Avg Tokens / Document</label>
+            <input
+              id="tokens-per-doc"
+              type="number"
+              min="1"
+              max="500000"
+              step="50"
+              value="1250"
+              class="w-full px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="chunk-size" class="calc-label">Chunk Size (Tokens)</label>
+        <input
+          id="chunk-size"
+          type="number"
+          min="32"
+          max="8192"
+          step="64"
+          value="512"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label for="overlap-pct" class="calc-label mb-0">Chunk Overlap (%)</label>
+          <span id="overlap-readout" class="text-xs font-mono text-emerald-400 tabular-nums">15%</span>
+        </div>
+        <input
+          id="overlap-pct"
+          type="range"
+          min="0"
+          max="80"
+          step="1"
+          value="15"
+          class="w-full"
+        />
+      </div>
+
+      <div class="sm:col-span-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label for="churn-pct" class="calc-label mb-0">Monthly Document Churn / Re-Index (%)</label>
+          <span id="churn-readout" class="text-xs font-mono text-cyan-400 tabular-nums">15%</span>
+        </div>
+        <input
+          id="churn-pct"
+          type="range"
+          min="0"
+          max="150"
+          step="1"
+          value="15"
+          class="w-full"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-2.5">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <div>
+          <span class="text-xs font-semibold text-zinc-200">Custom Rate Override</span>
+          <p class="text-[11px] text-zinc-400">Override embedding API rate ($ per 1M tokens) for batch or enterprise tiers.</p>
+        </div>
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+        />
+      </label>
+
+      <div id="custom-rate-fields" class="hidden pt-2 border-t border-zinc-800/80">
+        <label for="custom-emb-rate" class="calc-label">Custom Embedding Rate ($ / 1M Tokens)</label>
+        <input
+          id="custom-emb-rate"
+          type="number"
+          min="0"
+          max="50"
+          step="0.001"
+          value={defaultModel.costPer1M}
+          class="w-full px-3 py-1.5 text-sm"
+        />
+      </div>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-3">
+    <!-- Hero Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          12-Month Total Embedding Cost
+        </span>
+        <span
+          id="res-dims-badge"
+          class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          1536d Vectors
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-annual-cost" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+          $0.00
+        </span>
+        <span id="res-overlap-multiplier" class="text-xs font-mono text-cyan-400">
+          1.18x overlap factor
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Initial Ingestion Cost</div>
+        <div id="res-initial-cost" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">$0.00</div>
+        <div id="res-initial-tokens" class="text-[11px] text-zinc-500 truncate">0 tokens</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Re-Index Cost</div>
+        <div id="res-monthly-cost" class="mt-0.5 text-base font-semibold text-cyan-300 truncate">$0.00</div>
+        <div id="res-monthly-tokens" class="text-[11px] text-zinc-500 truncate">0 tokens/mo</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Resulting Vector Count</div>
+        <div id="res-vector-count" class="mt-0.5 text-base font-semibold text-zinc-100 truncate">0</div>
+        <div id="res-chunk-info" class="text-[11px] text-zinc-500 truncate">512 tok/chunk</div>
+      </div>
+
+      <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">12-Mo Churn Spend</div>
+        <div id="res-churn-12m" class="mt-0.5 text-base font-semibold text-amber-300 truncate">$0.00</div>
+        <div id="res-rate-display" class="text-[11px] text-zinc-500 truncate">$0.0200 / 1M tok</div>
+      </div>
+    </div>
+
+    <!-- Stacked Breakdown Bar -->
+    <div class="space-y-1.5 pt-0.5">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>12-Month Spend Split (Initial vs Re-Indexing)</span>
+        <span id="res-bar-caption" class="font-mono text-zinc-300">Initial / Churn</span>
+      </div>
+      <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-initial" class="h-full bg-emerald-500 transition-all duration-200" style="width: 35%"></div>
+        <div id="bar-churn" class="h-full bg-cyan-400 transition-all duration-200" style="width: 65%"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Initial Ingestion</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-cyan-400"></span>12-Month Churn Re-Index</span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Chunk overlap duplicates tokens across consecutive chunks by a factor of <code>1 / (1 - overlapRatio)</code>. Both initial corpus ingestion and monthly churn re-indexing are billed on this effective token volume.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>RawTokens = CorpusMode === 'mb' ? CorpusMB * 250000 : DocCount * AvgTokensPerDoc</div>
+      <div>OverlapMultiplier = 1 / (1 - OverlapPct / 100)</div>
+      <div>InitialIndexedTokens = RawTokens * OverlapMultiplier</div>
+      <div>VectorCount = ceil(InitialIndexedTokens / ChunkSizeTokens)</div>
+      <div>InitialCost = (InitialIndexedTokens / 1,000,000) * CostPer1MTokens</div>
+      <div>MonthlyReindexTokens = InitialIndexedTokens * (MonthlyChurnPct / 100)</div>
+      <div>TwelveMonthTotalCost = InitialCost + 12 * ((MonthlyReindexTokens / 1,000,000) * CostPer1MTokens)</div>
+    </div>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface EmbModel {
+    id: string;
+    name: string;
+    costPer1M: number;
+    dimensions: number;
+  }
+
+  const embeddings = pricingData.embeddings as EmbModel[];
+  const defaultEmb = embeddings[0];
+  const TOKENS_PER_MB = 250000;
+
+  const DEFAULTS = {
+    model: defaultEmb.id,
+    mode: 'mb',
+    mb: 250,
+    docs: 50000,
+    tokDoc: 1250,
+    chunk: 512,
+    overlap: 15,
+    churn: 15,
+    custom: false,
+    rate: defaultEmb.costPer1M,
+  };
+
+  const modelSelect = document.getElementById('emb-model') as HTMLSelectElement;
+  const modeMbBtn = document.getElementById('mode-mb-btn') as HTMLButtonElement;
+  const modeDocsBtn = document.getElementById('mode-docs-btn') as HTMLButtonElement;
+  const mbPanel = document.getElementById('corpus-mb-panel') as HTMLElement;
+  const docsPanel = document.getElementById('corpus-docs-panel') as HTMLElement;
+  const mbInput = document.getElementById('corpus-mb') as HTMLInputElement;
+  const docsInput = document.getElementById('doc-count') as HTMLInputElement;
+  const tokDocInput = document.getElementById('tokens-per-doc') as HTMLInputElement;
+  const chunkInput = document.getElementById('chunk-size') as HTMLInputElement;
+  const overlapInput = document.getElementById('overlap-pct') as HTMLInputElement;
+  const overlapReadout = document.getElementById('overlap-readout') as HTMLElement;
+  const churnInput = document.getElementById('churn-pct') as HTMLInputElement;
+  const churnReadout = document.getElementById('churn-readout') as HTMLElement;
+
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customFields = document.getElementById('custom-rate-fields') as HTMLElement;
+  const customRateInput = document.getElementById('custom-emb-rate') as HTMLInputElement;
+
+  const resDimsBadge = document.getElementById('res-dims-badge') as HTMLElement;
+  const resAnnualCost = document.getElementById('res-annual-cost') as HTMLElement;
+  const resOverlapMult = document.getElementById('res-overlap-multiplier') as HTMLElement;
+  const resInitialCost = document.getElementById('res-initial-cost') as HTMLElement;
+  const resInitialTokens = document.getElementById('res-initial-tokens') as HTMLElement;
+  const resMonthlyCost = document.getElementById('res-monthly-cost') as HTMLElement;
+  const resMonthlyTokens = document.getElementById('res-monthly-tokens') as HTMLElement;
+  const resVectorCount = document.getElementById('res-vector-count') as HTMLElement;
+  const resChunkInfo = document.getElementById('res-chunk-info') as HTMLElement;
+  const resChurn12m = document.getElementById('res-churn-12m') as HTMLElement;
+  const resRateDisplay = document.getElementById('res-rate-display') as HTMLElement;
+  const resBarCaption = document.getElementById('res-bar-caption') as HTMLElement;
+  const barInitial = document.getElementById('bar-initial') as HTMLElement;
+  const barChurn = document.getElementById('bar-churn') as HTMLElement;
+
+  let currentMode: 'mb' | 'docs' = 'mb';
+
+  function getSelectedModel(): EmbModel {
+    return embeddings.find((e) => e.id === modelSelect.value) ?? defaultEmb;
+  }
+
+  function setCorpusMode(mode: 'mb' | 'docs') {
+    currentMode = mode;
+    const isMb = mode === 'mb';
+    mbPanel.classList.toggle('hidden', !isMb);
+    docsPanel.classList.toggle('hidden', isMb);
+    modeMbBtn.className = isMb
+      ? 'rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer'
+      : 'rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer';
+    modeDocsBtn.className = !isMb
+      ? 'rounded-md px-2.5 py-1 font-medium bg-emerald-500/20 text-emerald-300 cursor-pointer'
+      : 'rounded-md px-2.5 py-1 font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer';
+  }
+
+  function syncCustomRate(force = false) {
+    const model = getSelectedModel();
+    const isCustom = customToggle.checked;
+    customFields.classList.toggle('hidden', !isCustom);
+    if (!isCustom || force) {
+      customRateInput.value = String(model.costPer1M);
+    }
+  }
+
+  function getState() {
+    const model = getSelectedModel();
+    const custom = Boolean(customToggle.checked);
+    return {
+      model: model.id,
+      mode: currentMode,
+      mb: clampNonNeg(mbInput.value, 0),
+      docs: clampNonNeg(docsInput.value, 0),
+      tokDoc: clampRange(tokDocInput.value, 1, 500000, 1),
+      chunk: clampRange(chunkInput.value, 32, 8192, 512),
+      overlap: clampRange(overlapInput.value, 0, 80, 15),
+      churn: clampRange(churnInput.value, 0, 150, 15),
+      custom,
+      rate: custom ? clampNonNeg(customRateInput.value, 0) : model.costPer1M,
+    };
+  }
+
+  function update() {
+    const state = getState();
+    const model = getSelectedModel();
+
+    overlapReadout.textContent = `${state.overlap}%`;
+    churnReadout.textContent = `${state.churn}%`;
+
+    const rawTokens =
+      state.mode === 'docs' ? state.docs * state.tokDoc : state.mb * TOKENS_PER_MB;
+
+    const overlapRatio = state.overlap / 100;
+    const overlapMultiplier = safeDiv(1, 1 - overlapRatio, 1);
+    const initialTokens = rawTokens * overlapMultiplier;
+    const vectorCount = Math.ceil(safeDiv(initialTokens, state.chunk, 0));
+
+    const initialCost = (initialTokens / 1_000_000) * state.rate;
+    const monthlyTokens = initialTokens * (state.churn / 100);
+    const monthlyCost = (monthlyTokens / 1_000_000) * state.rate;
+    const churn12mCost = monthlyCost * 12;
+    const total12mCost = initialCost + churn12mCost;
+
+    resDimsBadge.textContent = `${model.dimensions}d Vectors`;
+    resAnnualCost.textContent = formatCurrency(total12mCost);
+    resOverlapMult.textContent = `${overlapMultiplier.toFixed(2)}x overlap factor`;
+
+    resInitialCost.textContent = formatCurrency(initialCost);
+    resInitialTokens.textContent = `${formatCompact(initialTokens, 1)} tokens`;
+    resMonthlyCost.textContent = formatCurrency(monthlyCost);
+    resMonthlyTokens.textContent = `${formatCompact(monthlyTokens, 1)} tok/mo`;
+    resVectorCount.textContent = formatCompact(vectorCount, 2);
+    resChunkInfo.textContent = `${state.chunk} tok/chunk`;
+    resChurn12m.textContent = formatCurrency(churn12mCost);
+    resRateDisplay.textContent = `${formatCurrency(state.rate)} / 1M tok`;
+
+    const pInit = total12mCost === 0 ? 0 : safeDiv(initialCost, total12mCost, 0) * 100;
+    const pChurn = total12mCost === 0 ? 0 : Math.max(0, 100 - pInit);
+    barInitial.style.width = `${pInit.toFixed(2)}%`;
+    barChurn.style.width = `${pChurn.toFixed(2)}%`;
+    resBarCaption.textContent = `${formatPercent(pInit, 0)} Init · ${formatPercent(pChurn, 0)} Churn`;
+
+    writeQueryState(state);
+  }
+
+  const initial = readQueryState(DEFAULTS);
+  if (embeddings.some((e) => e.id === initial.model)) modelSelect.value = initial.model;
+  setCorpusMode(initial.mode === 'docs' ? 'docs' : 'mb');
+  mbInput.value = String(clampNonNeg(initial.mb, DEFAULTS.mb));
+  docsInput.value = String(clampNonNeg(initial.docs, DEFAULTS.docs));
+  tokDocInput.value = String(clampRange(initial.tokDoc, 1, 500000, DEFAULTS.tokDoc));
+  chunkInput.value = String(clampRange(initial.chunk, 32, 8192, DEFAULTS.chunk));
+  overlapInput.value = String(clampRange(initial.overlap, 0, 80, DEFAULTS.overlap));
+  churnInput.value = String(clampRange(initial.churn, 0, 150, DEFAULTS.churn));
+  customToggle.checked = Boolean(initial.custom);
+  syncCustomRate(false);
+  if (initial.custom) {
+    customRateInput.value = String(clampNonNeg(initial.rate, DEFAULTS.rate));
+  }
+
+  modeMbBtn.addEventListener('click', () => {
+    setCorpusMode('mb');
+    update();
+  });
+  modeDocsBtn.addEventListener('click', () => {
+    setCorpusMode('docs');
+    update();
+  });
+
+  modelSelect.addEventListener('change', () => {
+    if (!customToggle.checked) syncCustomRate(true);
+    update();
+  });
+
+  customToggle.addEventListener('change', () => {
+    syncCustomRate(false);
+    update();
+  });
+
+  [mbInput, docsInput, tokDocInput, chunkInput, overlapInput, churnInput, customRateInput].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  bindShareButton(() => getState());
+  update();
+</script>

@@ -1,0 +1,601 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const imageApis = pricingData.mediaGen.imageApis;
+const videoApis = pricingData.mediaGen.videoApis;
+const imageBenchmarks = pricingData.mediaGen.openWeightGpuBenchmarks.filter(
+  (b) => b.mediaType === 'image'
+);
+const videoBenchmarks = pricingData.mediaGen.openWeightGpuBenchmarks.filter(
+  (b) => b.mediaType === 'video'
+);
+
+const defaultImageApi = imageApis.find((a) => a.id === 'flux-1-1-pro') ?? imageApis[0];
+const defaultVideoApi = videoApis.find((a) => a.id === 'veo-3-fast') ?? videoApis[0];
+const defaultImageBench = imageBenchmarks.find((b) => b.id === 'flux-dev-4090') ?? imageBenchmarks[0];
+const defaultVideoBench = videoBenchmarks.find((b) => b.id === 'wan-2-1-14b-h100') ?? videoBenchmarks[0];
+
+function getGpuHourly(gpuId: string): number {
+  return pricingData.gpus.find((g) => g.id === gpuId)?.cloudOnDemandHourly ?? 0;
+}
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why does the rejection/retry multiplier matter so much for media budgets?',
+    answer:
+      'Creative teams rarely approve the first generation due to hand artifacts, prompt drift, or composition misses. A realistic 2.5x to 4.0x retry multiplier increases both commercial API bills and cloud GPU hours proportionally.',
+  },
+  {
+    question: 'When are commercial media APIs better than renting a cloud GPU?',
+    answer:
+      'Commercial APIs win on small or sporadic batches under a few dozen assets because you pay zero container spin-up, model download, or idle orchestration time. Self-hosted open-weight GPUs pull ahead once batch runs exceed roughly 15 to 30 minutes of continuous compute.',
+  },
+  {
+    question: 'How much VRAM do open-weight image and video models require?',
+    answer:
+      'FLUX.1 Dev runs comfortably on 24GB GPUs like the RTX 4090, while 720p video generators such as Wan 2.1 14B and HunyuanVideo 13B typically require 48GB to 80GB VRAM cards like an L40S or H100.',
+  },
+  {
+    question: 'What hidden costs exist when self-hosting FLUX or Wan on cloud GPUs?',
+    answer:
+      'Beyond raw inference seconds, factor in Docker cold starts, model checkpoint downloads, and queue orchestration overhead. Use the Custom Rate override to add container setup minutes and test your exact negotiated GPU hourly rate.',
+  },
+];
+---
+
+<CalculatorLayout slug="bulk-image-video-gen-budget" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+      <div class="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5" role="radiogroup" aria-label="Media generation mode">
+        <label class="cursor-pointer">
+          <input id="mode-image" type="radio" name="media-mode" value="image" checked class="sr-only peer" />
+          <span class="block rounded-md px-3 py-1 text-xs font-medium text-zinc-400 peer-checked:bg-emerald-500/20 peer-checked:text-emerald-300 transition-colors">
+            Image Batch
+          </span>
+        </label>
+        <label class="cursor-pointer">
+          <input id="mode-video" type="radio" name="media-mode" value="video" class="sr-only peer" />
+          <span class="block rounded-md px-3 py-1 text-xs font-medium text-zinc-400 peer-checked:bg-cyan-500/20 peer-checked:text-cyan-300 transition-colors">
+            Video Batch
+          </span>
+        </label>
+      </div>
+
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-cyan-300 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/40"
+        />
+        <span>Custom Rate</span>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div id="image-api-wrap" class="min-w-0 sm:col-span-2">
+        <label for="image-api-select" class="calc-label">Commercial Image API Preset</label>
+        <select id="image-api-select" class="w-full px-3 py-2 text-sm">
+          {
+            imageApis.map((api) => (
+              <option value={api.id} selected={api.id === defaultImageApi.id}>
+                {api.name} ({api.provider}) — ${api.costPerImageUSD.toFixed(3)} / image ({api.defaultResolution})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div id="video-api-wrap" class="hidden min-w-0 sm:col-span-2">
+        <label for="video-api-select" class="calc-label">Commercial Video API Preset</label>
+        <select id="video-api-select" class="w-full px-3 py-2 text-sm">
+          {
+            videoApis.map((api) => (
+              <option value={api.id} selected={api.id === defaultVideoApi.id}>
+                {api.name} ({api.provider}) — ${api.costPerSecondUSD.toFixed(2)} / sec ({api.resolution})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div id="image-bench-wrap" class="min-w-0 sm:col-span-2">
+        <label for="image-bench-select" class="calc-label">Open-Weight Self-Hosted GPU Benchmark</label>
+        <select id="image-bench-select" class="w-full px-3 py-2 text-sm">
+          {
+            imageBenchmarks.map((bench) => (
+              <option value={bench.id} selected={bench.id === defaultImageBench.id}>
+                {bench.name} — {bench.secondsPerUnit}s/{bench.unitLabel} @ ${getGpuHourly(bench.gpuId).toFixed(2)}/hr
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div id="video-bench-wrap" class="hidden min-w-0 sm:col-span-2">
+        <label for="video-bench-select" class="calc-label">Open-Weight Self-Hosted Video Benchmark</label>
+        <select id="video-bench-select" class="w-full px-3 py-2 text-sm">
+          {
+            videoBenchmarks.map((bench) => (
+              <option value={bench.id} selected={bench.id === defaultVideoBench.id}>
+                {bench.name} — {bench.secondsPerUnit}s/{bench.unitLabel} @ ${getGpuHourly(bench.gpuId).toFixed(2)}/hr
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="deliverables" class="calc-label">Approved Deliverables Needed</label>
+        <input
+          id="deliverables"
+          type="number"
+          min="0"
+          step="25"
+          value="250"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="retry-mult" class="calc-label">Rejection / Retry Multiplier (x)</label>
+        <input
+          id="retry-mult"
+          type="number"
+          min="1"
+          max="20"
+          step="0.25"
+          value="2.5"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div id="clip-seconds-wrap" class="hidden min-w-0 sm:col-span-2">
+        <label for="clip-seconds" class="calc-label">Clip Duration per Video Deliverable (Seconds)</label>
+        <input
+          id="clip-seconds"
+          type="number"
+          min="1"
+          max="120"
+          step="1"
+          value={defaultVideoApi.defaultClipSeconds}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div
+      id="custom-rate-panel"
+      class="hidden rounded-lg border border-cyan-500/30 bg-zinc-950/60 p-3 space-y-2.5"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-cyan-300">Custom Commercial &amp; Cloud GPU Overrides</span>
+        <span class="text-[11px] text-zinc-400 font-mono">Overrides preset rates</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="min-w-0">
+          <label id="custom-api-label" for="custom-api-rate" class="calc-label">Commercial API ($ / image)</label>
+          <input
+            id="custom-api-rate"
+            type="number"
+            min="0"
+            step="0.005"
+            value={defaultImageApi.costPerImageUSD}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-gpu-hourly" class="calc-label">Cloud GPU Hourly Rate ($/hr)</label>
+          <input
+            id="custom-gpu-hourly"
+            type="number"
+            min="0"
+            step="0.05"
+            value={getGpuHourly(defaultImageBench.gpuId)}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label id="custom-sec-label" for="custom-sec-unit" class="calc-label">GPU Seconds / Image</label>
+          <input
+            id="custom-sec-unit"
+            type="number"
+            min="0.05"
+            step="0.1"
+            value={defaultImageBench.secondsPerUnit}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-setup-mins" class="calc-label">Pod Boot / Setup Overhead (mins)</label>
+          <input
+            id="custom-setup-mins"
+            type="number"
+            min="0"
+            step="1"
+            value="5"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-[11px] text-zinc-400">
+      <span id="bench-vram-note" class="font-mono text-zinc-300 tabular-nums">
+        Min VRAM: {defaultImageBench.minVramGB}GB
+      </span>
+      <span id="active-unit-note" class="font-mono text-emerald-400 tabular-nums">
+        ${defaultImageApi.costPerImageUSD.toFixed(3)}/img vs {defaultImageBench.secondsPerUnit}s/img
+      </span>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-2.5">
+    <!-- Hero KPI Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Self-Hosted Net Savings</div>
+          <div id="res-savings-pct" class="mt-0.5 text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
+            0.0%
+          </div>
+        </div>
+        <div class="text-right min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Dollar Savings</div>
+          <div id="res-savings-usd" class="mt-0.5 text-lg sm:text-xl font-semibold text-zinc-100 tabular-nums">
+            $0.00
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <span
+          id="res-winner-badge"
+          class="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Cloud GPU Wins
+        </span>
+        <span id="res-unit-approved" class="text-[11px] font-mono text-zinc-400 tabular-nums">
+          $0.0000 vs $0.0000 / approved
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2">
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Commercial API Total</div>
+        <div id="res-api-total" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Rented Cloud GPU Total</div>
+        <div id="res-gpu-total" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Generated Attempts</div>
+        <div id="res-attempts" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0
+        </div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Cloud GPU Time</div>
+        <div id="res-gpu-hours" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          0.00 hrs
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked / Side-by-Side Comparison Bars -->
+    <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5 space-y-2">
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="font-medium text-zinc-300">Commercial API vs Cloud GPU Cost</span>
+        <span id="res-total-units" class="font-mono text-zinc-400 tabular-nums">0 units</span>
+      </div>
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="w-16 text-[11px] text-zinc-400 shrink-0">API</span>
+          <div class="flex-1 h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+            <div id="bar-api" class="h-full bg-amber-400 transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <span id="leg-api" class="w-16 text-right text-[11px] font-mono text-zinc-200 tabular-nums shrink-0">$0.00</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-16 text-[11px] text-zinc-400 shrink-0">Cloud GPU</span>
+          <div class="flex-1 h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+            <div id="bar-gpu" class="h-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <span id="leg-gpu" class="w-16 text-right text-[11px] font-mono text-zinc-200 tabular-nums shrink-0">$0.00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      Both pipelines scale linearly by total generated attempts (approved deliverables multiplied by your rejection and retry rate), comparing pay-per-unit commercial API pricing against rented open-weight cloud GPU hours.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>TotalAttempts = ceil(ApprovedDeliverables * RetryMultiplier)</div>
+      <div>TotalUnits = Mode == "video" ? TotalAttempts * ClipSeconds : TotalAttempts</div>
+      <div>CommercialTotalUSD = TotalUnits * ApiCostPerUnit</div>
+      <div>GpuHours = ((TotalUnits * GpuSecondsPerUnit) / 3600) + (SetupOverheadMins / 60)</div>
+      <div>CloudGpuTotalUSD = GpuHours * GpuOnDemandHourlyUSD</div>
+      <div>NetSavingsPct = ((CommercialTotalUSD - CloudGpuTotalUSD) / CommercialTotalUSD) * 100</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      GPU hourly rates come directly from the centralized cloud benchmark dataset for each model&apos;s target hardware (RTX 4090, L40S 48GB, or H100 80GB). Enable Custom Rate to include container boot overhead or custom pod pricing.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    formatDuration,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const imageApis = pricingData.mediaGen.imageApis;
+  const videoApis = pricingData.mediaGen.videoApis;
+  const imageBenchmarks = pricingData.mediaGen.openWeightGpuBenchmarks.filter((b) => b.mediaType === 'image');
+  const videoBenchmarks = pricingData.mediaGen.openWeightGpuBenchmarks.filter((b) => b.mediaType === 'video');
+
+  function getGpuHourly(gpuId: string): number {
+    return pricingData.gpus.find((g) => g.id === gpuId)?.cloudOnDemandHourly ?? 0;
+  }
+
+  const initImgApi = imageApis.find((a) => a.id === 'flux-1-1-pro') ?? imageApis[0];
+  const initVidApi = videoApis.find((a) => a.id === 'veo-3-fast') ?? videoApis[0];
+  const initImgBench = imageBenchmarks.find((b) => b.id === 'flux-dev-4090') ?? imageBenchmarks[0];
+  const initVidBench = videoBenchmarks.find((b) => b.id === 'wan-2-1-14b-h100') ?? videoBenchmarks[0];
+
+  const defaults = {
+    mode: 'image',
+    imgApi: initImgApi.id,
+    vidApi: initVidApi.id,
+    imgBench: initImgBench.id,
+    vidBench: initVidBench.id,
+    deliv: 250,
+    retry: 2.5,
+    clipSec: initVidApi.defaultClipSeconds,
+    custom: false,
+    cApi: initImgApi.costPerImageUSD,
+    cGpu: getGpuHourly(initImgBench.gpuId),
+    cSec: initImgBench.secondsPerUnit,
+    cSetup: 5,
+  };
+
+  const modeImgEl = document.getElementById('mode-image') as HTMLInputElement;
+  const modeVidEl = document.getElementById('mode-video') as HTMLInputElement;
+  const imgApiWrapEl = document.getElementById('image-api-wrap') as HTMLElement;
+  const vidApiWrapEl = document.getElementById('video-api-wrap') as HTMLElement;
+  const imgBenchWrapEl = document.getElementById('image-bench-wrap') as HTMLElement;
+  const vidBenchWrapEl = document.getElementById('video-bench-wrap') as HTMLElement;
+  const clipSecWrapEl = document.getElementById('clip-seconds-wrap') as HTMLElement;
+
+  const imgApiEl = document.getElementById('image-api-select') as HTMLSelectElement;
+  const vidApiEl = document.getElementById('video-api-select') as HTMLSelectElement;
+  const imgBenchEl = document.getElementById('image-bench-select') as HTMLSelectElement;
+  const vidBenchEl = document.getElementById('video-bench-select') as HTMLSelectElement;
+  const delivEl = document.getElementById('deliverables') as HTMLInputElement;
+  const retryEl = document.getElementById('retry-mult') as HTMLInputElement;
+  const clipSecEl = document.getElementById('clip-seconds') as HTMLInputElement;
+
+  const customToggleEl = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customPanelEl = document.getElementById('custom-rate-panel') as HTMLElement;
+  const cApiLabelEl = document.getElementById('custom-api-label') as HTMLElement;
+  const cSecLabelEl = document.getElementById('custom-sec-label') as HTMLElement;
+  const cApiEl = document.getElementById('custom-api-rate') as HTMLInputElement;
+  const cGpuEl = document.getElementById('custom-gpu-hourly') as HTMLInputElement;
+  const cSecEl = document.getElementById('custom-sec-unit') as HTMLInputElement;
+  const cSetupEl = document.getElementById('custom-setup-mins') as HTMLInputElement;
+
+  const benchVramNoteEl = document.getElementById('bench-vram-note') as HTMLElement;
+  const activeUnitNoteEl = document.getElementById('active-unit-note') as HTMLElement;
+
+  const resSavingsPctEl = document.getElementById('res-savings-pct') as HTMLElement;
+  const resSavingsUsdEl = document.getElementById('res-savings-usd') as HTMLElement;
+  const resWinnerBadgeEl = document.getElementById('res-winner-badge') as HTMLElement;
+  const resUnitApprovedEl = document.getElementById('res-unit-approved') as HTMLElement;
+  const resApiTotalEl = document.getElementById('res-api-total') as HTMLElement;
+  const resGpuTotalEl = document.getElementById('res-gpu-total') as HTMLElement;
+  const resAttemptsEl = document.getElementById('res-attempts') as HTMLElement;
+  const resGpuHoursEl = document.getElementById('res-gpu-hours') as HTMLElement;
+  const resTotalUnitsEl = document.getElementById('res-total-units') as HTMLElement;
+
+  const barApiEl = document.getElementById('bar-api') as HTMLElement;
+  const barGpuEl = document.getElementById('bar-gpu') as HTMLElement;
+  const legApiEl = document.getElementById('leg-api') as HTMLElement;
+  const legGpuEl = document.getElementById('leg-gpu') as HTMLElement;
+
+  function findImgApi(id: string) {
+    return imageApis.find((a) => a.id === id) ?? imageApis[0];
+  }
+  function findVidApi(id: string) {
+    return videoApis.find((a) => a.id === id) ?? videoApis[0];
+  }
+  function findImgBench(id: string) {
+    return imageBenchmarks.find((b) => b.id === id) ?? imageBenchmarks[0];
+  }
+  function findVidBench(id: string) {
+    return videoBenchmarks.find((b) => b.id === id) ?? videoBenchmarks[0];
+  }
+
+  function applyInitialState() {
+    const q = readQueryState(defaults);
+    const isVideo = q.mode === 'video';
+    modeImgEl.checked = !isVideo;
+    modeVidEl.checked = isVideo;
+
+    imgApiEl.value = findImgApi(q.imgApi).id;
+    vidApiEl.value = findVidApi(q.vidApi).id;
+    imgBenchEl.value = findImgBench(q.imgBench).id;
+    vidBenchEl.value = findVidBench(q.vidBench).id;
+
+    delivEl.value = String(clampNonNeg(q.deliv, defaults.deliv));
+    retryEl.value = String(clampRange(q.retry, 1, 20, defaults.retry));
+    clipSecEl.value = String(clampRange(q.clipSec, 1, 120, defaults.clipSec));
+    customToggleEl.checked = Boolean(q.custom);
+    if (customToggleEl.checked) {
+      cApiEl.value = String(clampNonNeg(q.cApi, defaults.cApi));
+      cGpuEl.value = String(clampNonNeg(q.cGpu, defaults.cGpu));
+      cSecEl.value = String(clampRange(q.cSec, 0.05, 3600, defaults.cSec));
+      cSetupEl.value = String(clampNonNeg(q.cSetup, defaults.cSetup));
+    } else {
+      syncPresetRatesForMode();
+    }
+  }
+
+  function getState() {
+    return {
+      mode: modeVidEl.checked ? 'video' : 'image',
+      imgApi: imgApiEl.value,
+      vidApi: vidApiEl.value,
+      imgBench: imgBenchEl.value,
+      vidBench: vidBenchEl.value,
+      deliv: clampNonNeg(delivEl.value, 0),
+      retry: clampRange(retryEl.value, 1, 20, 2.5),
+      clipSec: clampRange(clipSecEl.value, 1, 120, 5),
+      custom: customToggleEl.checked,
+      cApi: clampNonNeg(cApiEl.value, 0),
+      cGpu: clampNonNeg(cGpuEl.value, 0),
+      cSec: clampRange(cSecEl.value, 0.05, 3600, 1),
+      cSetup: clampNonNeg(cSetupEl.value, 0),
+    };
+  }
+
+  function syncPresetRatesForMode() {
+    if (customToggleEl.checked) return;
+    if (modeVidEl.checked) {
+      const api = findVidApi(vidApiEl.value);
+      const bench = findVidBench(vidBenchEl.value);
+      cApiEl.value = String(api.costPerSecondUSD);
+      cGpuEl.value = String(getGpuHourly(bench.gpuId));
+      cSecEl.value = String(bench.secondsPerUnit);
+    } else {
+      const api = findImgApi(imgApiEl.value);
+      const bench = findImgBench(imgBenchEl.value);
+      cApiEl.value = String(api.costPerImageUSD);
+      cGpuEl.value = String(getGpuHourly(bench.gpuId));
+      cSecEl.value = String(bench.secondsPerUnit);
+    }
+  }
+
+  function update() {
+    const s = getState();
+    const isVideo = s.mode === 'video';
+
+    imgApiWrapEl.classList.toggle('hidden', isVideo);
+    vidApiWrapEl.classList.toggle('hidden', !isVideo);
+    imgBenchWrapEl.classList.toggle('hidden', isVideo);
+    vidBenchWrapEl.classList.toggle('hidden', !isVideo);
+    clipSecWrapEl.classList.toggle('hidden', !isVideo);
+    customPanelEl.classList.toggle('hidden', !s.custom);
+
+    cApiLabelEl.textContent = isVideo ? 'Commercial API ($ / video sec)' : 'Commercial API ($ / image)';
+    cSecLabelEl.textContent = isVideo ? 'GPU Seconds / Video Second' : 'GPU Seconds / Image';
+
+    const presetApiRate = isVideo
+      ? findVidApi(s.vidApi).costPerSecondUSD
+      : findImgApi(s.imgApi).costPerImageUSD;
+    const bench = isVideo ? findVidBench(s.vidBench) : findImgBench(s.imgBench);
+    const presetGpuHourly = getGpuHourly(bench.gpuId);
+
+    const apiUnitCost = s.custom ? s.cApi : presetApiRate;
+    const gpuHourly = s.custom ? s.cGpu : presetGpuHourly;
+    const secPerUnit = s.custom ? s.cSec : bench.secondsPerUnit;
+    const setupMins = s.custom ? s.cSetup : 0;
+
+    benchVramNoteEl.textContent = `Min VRAM: ${bench.minVramGB}GB (${bench.gpuId})`;
+    activeUnitNoteEl.textContent = isVideo
+      ? `${formatCurrency(apiUnitCost)}/sec vs ${secPerUnit}s/vid-sec @ $${gpuHourly.toFixed(2)}/hr`
+      : `${formatCurrency(apiUnitCost)}/img vs ${secPerUnit}s/img @ $${gpuHourly.toFixed(2)}/hr`;
+
+    const attempts = Math.ceil(s.deliv * s.retry);
+    const totalUnits = isVideo ? attempts * s.clipSec : attempts;
+
+    const apiTotal = totalUnits * apiUnitCost;
+    const rawGpuSeconds = totalUnits * secPerUnit + setupMins * 60;
+    const gpuHours = rawGpuSeconds / 3600;
+    const gpuTotal = gpuHours * gpuHourly;
+
+    const savingsUsd = apiTotal - gpuTotal;
+    const savingsPct = apiTotal > 0 ? safeDiv(savingsUsd, apiTotal, 0) * 100 : 0;
+
+    const apiPerApproved = s.deliv > 0 ? safeDiv(apiTotal, s.deliv, 0) : 0;
+    const gpuPerApproved = s.deliv > 0 ? safeDiv(gpuTotal, s.deliv, 0) : 0;
+
+    resSavingsPctEl.textContent = formatPercent(savingsPct, 1);
+    resSavingsUsdEl.textContent = formatCurrency(savingsUsd);
+    resUnitApprovedEl.textContent = `${formatCurrency(apiPerApproved)} vs ${formatCurrency(gpuPerApproved)} / approved`;
+
+    resApiTotalEl.textContent = formatCurrency(apiTotal);
+    resGpuTotalEl.textContent = formatCurrency(gpuTotal);
+    resAttemptsEl.textContent = formatNumber(attempts, 0);
+    resGpuHoursEl.textContent = `${formatNumber(gpuHours, 2)}h (${formatDuration(rawGpuSeconds)})`;
+    resTotalUnitsEl.textContent = isVideo
+      ? `${formatNumber(totalUnits, 0)} video-secs`
+      : `${formatNumber(totalUnits, 0)} images`;
+
+    resSavingsPctEl.className = 'mt-0.5 text-2xl sm:text-3xl font-bold tabular-nums';
+    if (savingsUsd > 0) {
+      resSavingsPctEl.classList.add('text-emerald-400');
+      resWinnerBadgeEl.className =
+        'inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      resWinnerBadgeEl.textContent = 'Self-Hosted Cloud GPU Wins';
+    } else if (savingsUsd < 0) {
+      resSavingsPctEl.classList.add('text-amber-400');
+      resWinnerBadgeEl.className =
+        'inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+      resWinnerBadgeEl.textContent = 'Commercial API Cheaper';
+    } else {
+      resSavingsPctEl.classList.add('text-zinc-300');
+      resWinnerBadgeEl.className =
+        'inline-flex items-center rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300';
+      resWinnerBadgeEl.textContent = 'Cost Parity';
+    }
+
+    const maxCost = Math.max(apiTotal, gpuTotal);
+    if (maxCost > 0) {
+      barApiEl.style.width = `${clampRange(safeDiv(apiTotal, maxCost, 0) * 100, 0, 100, 0).toFixed(1)}%`;
+      barGpuEl.style.width = `${clampRange(safeDiv(gpuTotal, maxCost, 0) * 100, 0, 100, 0).toFixed(1)}%`;
+    } else {
+      barApiEl.style.width = '0%';
+      barGpuEl.style.width = '0%';
+    }
+    legApiEl.textContent = formatCurrency(apiTotal);
+    legGpuEl.textContent = formatCurrency(gpuTotal);
+
+    writeQueryState(s);
+  }
+
+  [modeImgEl, modeVidEl, imgApiEl, vidApiEl, imgBenchEl, vidBenchEl].forEach((el) => {
+    el.addEventListener('change', () => {
+      if (el === vidApiEl && !customToggleEl.checked) {
+        clipSecEl.value = String(findVidApi(vidApiEl.value).defaultClipSeconds);
+      }
+      syncPresetRatesForMode();
+      update();
+    });
+  });
+
+  [delivEl, retryEl, clipSecEl, customToggleEl, cApiEl, cGpuEl, cSecEl, cSetupEl].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  applyInitialState();
+  update();
+  bindShareButton(() => getState());
+</script>

@@ -1,0 +1,468 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'How many daily hours justify buying a GPU instead of renting cloud GPUs?',
+    answer:
+      'For consumer cards like an RTX 4090 or RTX 5090, running 4 to 8 active hours per day typically pays back hardware CapEx in 10 to 18 months against on-demand cloud rates. Below 2 hours per day, on-demand or spot cloud GPUs usually win over a 24-month window.',
+  },
+  {
+    question: 'When can cloud GPUs stay cheaper forever than buying hardware?',
+    answer:
+      'In regions with high commercial electricity rates (above $0.35/kWh) paired with aggressive spot GPU pricing or heavy multi-GPU TDP rigs, monthly power bills alone can exceed low-utilization spot rental costs—meaning hardware never reaches break-even.',
+  },
+  {
+    question: 'What does the workstation chassis CapEx input cover?',
+    answer:
+      'Every local GPU rig needs a host CPU, motherboard with sufficient PCIe lanes, DDR5 system RAM, an ATX 3.1 power supply, NVMe storage, and cooling. The default baseline reflects a reliable single- or dual-GPU workstation platform.',
+  },
+  {
+    question: 'Should I benchmark against On-Demand or Spot cloud pricing?',
+    answer:
+      'Use On-Demand pricing for interactive inference endpoints, always-on dev servers, or jobs that cannot tolerate interruptions. Use Spot pricing for fault-tolerant batch inference, synthetic data generation, or checkpointed fine-tuning.',
+  },
+];
+
+const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+---
+
+<CalculatorLayout slug="buy-gpu-vs-cloud-roi" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="roi-gpu">GPU Hardware Preset</label>
+        <select id="roi-gpu" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.gpus.map((g) => (
+              <option value={g.id} selected={g.id === defaultGpu.id}>
+                {g.name} (${g.purchasePriceUSD.toLocaleString('en-US')})
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="roi-gpu-count">GPU Count (1–4)</label>
+        <input
+          id="roi-gpu-count"
+          type="number"
+          min="1"
+          max="4"
+          step="1"
+          value="1"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="roi-cloud-tier">Cloud Benchmark Tier</label>
+        <select id="roi-cloud-tier" class="w-full px-3 py-2 text-sm">
+          <option value="ondemand" selected>On-Demand Cloud Rate</option>
+          <option value="spot">Interruptible Spot Cloud Rate</option>
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="roi-chassis">Workstation Chassis / Host CapEx ($)</label>
+        <input
+          id="roi-chassis"
+          type="number"
+          min="0"
+          max="25000"
+          step="50"
+          value={pricingData.defaults.workstationBaseUSD}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="roi-hours">Daily Active Hours</label>
+          <span id="roi-hours-badge" class="text-xs font-mono text-cyan-400 tabular-nums">6.0 hrs/day</span>
+        </div>
+        <input
+          id="roi-hours"
+          type="number"
+          min="0.5"
+          max="24"
+          step="0.5"
+          value="6"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="roi-kwh">Electricity Rate ($/kWh)</label>
+        <input
+          id="roi-kwh"
+          type="number"
+          min="0"
+          max="2"
+          step="0.01"
+          value={pricingData.defaults.electricityKwhUSD}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Rate Override Toggle -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <span class="text-xs font-medium text-zinc-200">
+          Custom Rate Override (GPU CapEx, Cloud $/hr, TDP)
+        </span>
+        <input
+          id="roi-custom-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+
+      <div id="roi-custom-panel" class="hidden mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+        <div class="min-w-0">
+          <label class="calc-label" for="roi-custom-gpu-price">GPU Unit Price ($)</label>
+          <input
+            id="roi-custom-gpu-price"
+            type="number"
+            min="0"
+            max="200000"
+            step="50"
+            value={defaultGpu.purchasePriceUSD}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="roi-custom-cloud-hr">Cloud Rate / GPU ($/hr)</label>
+          <input
+            id="roi-custom-cloud-hr"
+            type="number"
+            min="0"
+            max="50"
+            step="0.05"
+            value={defaultGpu.cloudOnDemandHourly}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="roi-custom-tdp">GPU TDP (Watts)</label>
+          <input
+            id="roi-custom-tdp"
+            type="number"
+            min="10"
+            max="2000"
+            step="10"
+            value={defaultGpu.tdpWatts}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results (<= 430px) -->
+  <div slot="results" class="space-y-2.5 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          Hardware Break-Even Timeline
+        </span>
+        <span
+          id="res-roi-pill"
+          class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums"
+        >
+          Buy GPU Wins
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-breakeven" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums">
+          0.0 Months
+        </span>
+        <span id="res-monthly-net" class="text-xs font-mono text-zinc-300 tabular-nums">
+          +$0.00/mo net
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Hardware Upfront CapEx</div>
+        <div id="res-capex" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Power Cost</div>
+        <div id="res-power-mo" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Cloud Rent</div>
+        <div id="res-cloud-mo" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">24-Month Net Savings</div>
+        <div id="res-24mo-savings" class="mt-0.5 text-base font-semibold text-emerald-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0 space-y-2">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>24-Month Total Cost of Ownership (TCO)</span>
+        <span id="res-tco-delta" class="font-mono tabular-nums text-zinc-300">Local vs Cloud</span>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2 text-[11px]">
+          <span class="w-12 shrink-0 text-zinc-400">Local</span>
+          <div class="flex-1 h-2.5 overflow-hidden rounded-full bg-zinc-800 flex">
+            <div id="bar-local-capex" class="h-full bg-emerald-500 transition-all duration-150" style="width: 50%"></div>
+            <div id="bar-local-power" class="h-full bg-amber-400 transition-all duration-150" style="width: 10%"></div>
+          </div>
+          <span id="res-local-24mo" class="w-16 shrink-0 text-right font-mono text-zinc-200 tabular-nums">$0</span>
+        </div>
+
+        <div class="flex items-center gap-2 text-[11px]">
+          <span class="w-12 shrink-0 text-zinc-400">Cloud</span>
+          <div class="flex-1 h-2.5 overflow-hidden rounded-full bg-zinc-800 flex">
+            <div id="bar-cloud-24mo" class="h-full bg-cyan-400 transition-all duration-150" style="width: 80%"></div>
+          </div>
+          <span id="res-cloud-24mo" class="w-16 shrink-0 text-right font-mono text-zinc-200 tabular-nums">$0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3 min-w-0">
+    <p>
+      The break-even timeline compares upfront hardware investment plus ongoing active electricity draw against equivalent monthly cloud GPU rental hours (modeled at 30 days/month):
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+      <div>Hardware_CapEx = (GPU_Price &times; GPU_Count) + Workstation_Base</div>
+      <div class="mt-1">Monthly_Power_Cost = ((GPU_TDP &times; GPU_Count + Host_Watts) / 1000) &times; (Daily_Hours &times; 30) &times; Rate_kWh</div>
+      <div class="mt-1">Break_Even_Months = Hardware_CapEx / (Monthly_Cloud_Rent - Monthly_Power_Cost)</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      If monthly electricity cost meets or exceeds monthly cloud rent, net savings are non-positive and the tool reports <strong>Never (Cloud Cheaper)</strong> instead of a division-by-zero or negative payback horizon.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    gpuCount: 1,
+    tier: 'ondemand',
+    chassis: pricingData.defaults.workstationBaseUSD,
+    hours: 6,
+    kwh: pricingData.defaults.electricityKwhUSD,
+    custom: false,
+    cGpuPrice: defaultGpu.purchasePriceUSD,
+    cCloudHr: defaultGpu.cloudOnDemandHourly,
+    cTdp: defaultGpu.tdpWatts,
+  };
+
+  const els = {
+    gpu: document.getElementById('roi-gpu') as HTMLSelectElement,
+    gpuCount: document.getElementById('roi-gpu-count') as HTMLInputElement,
+    tier: document.getElementById('roi-cloud-tier') as HTMLSelectElement,
+    chassis: document.getElementById('roi-chassis') as HTMLInputElement,
+    hours: document.getElementById('roi-hours') as HTMLInputElement,
+    hoursBadge: document.getElementById('roi-hours-badge') as HTMLElement,
+    kwh: document.getElementById('roi-kwh') as HTMLInputElement,
+    customToggle: document.getElementById('roi-custom-toggle') as HTMLInputElement,
+    customPanel: document.getElementById('roi-custom-panel') as HTMLElement,
+    cGpuPrice: document.getElementById('roi-custom-gpu-price') as HTMLInputElement,
+    cCloudHr: document.getElementById('roi-custom-cloud-hr') as HTMLInputElement,
+    cTdp: document.getElementById('roi-custom-tdp') as HTMLInputElement,
+    resBreakeven: document.getElementById('res-breakeven') as HTMLElement,
+    resRoiPill: document.getElementById('res-roi-pill') as HTMLElement,
+    resMonthlyNet: document.getElementById('res-monthly-net') as HTMLElement,
+    resCapex: document.getElementById('res-capex') as HTMLElement,
+    resPowerMo: document.getElementById('res-power-mo') as HTMLElement,
+    resCloudMo: document.getElementById('res-cloud-mo') as HTMLElement,
+    res24MoSavings: document.getElementById('res-24mo-savings') as HTMLElement,
+    resTcoDelta: document.getElementById('res-tco-delta') as HTMLElement,
+    barLocalCapex: document.getElementById('bar-local-capex') as HTMLElement,
+    barLocalPower: document.getElementById('bar-local-power') as HTMLElement,
+    barCloud24Mo: document.getElementById('bar-cloud-24mo') as HTMLElement,
+    resLocal24Mo: document.getElementById('res-local-24mo') as HTMLElement,
+    resCloud24Mo: document.getElementById('res-cloud-24mo') as HTMLElement,
+  };
+
+  function getState() {
+    return {
+      gpu: els.gpu.value,
+      gpuCount: clampRange(els.gpuCount.value, 1, 4, 1),
+      tier: els.tier.value,
+      chassis: clampRange(els.chassis.value, 0, 25000, pricingData.defaults.workstationBaseUSD),
+      hours: clampRange(els.hours.value, 0.5, 24, 6),
+      kwh: clampRange(els.kwh.value, 0, 2, pricingData.defaults.electricityKwhUSD),
+      custom: els.customToggle.checked,
+      cGpuPrice: clampRange(els.cGpuPrice.value, 0, 200000, defaultGpu.purchasePriceUSD),
+      cCloudHr: clampRange(els.cCloudHr.value, 0, 50, defaultGpu.cloudOnDemandHourly),
+      cTdp: clampRange(els.cTdp.value, 10, 2000, defaultGpu.tdpWatts),
+    };
+  }
+
+  function syncCustomFromPreset() {
+    if (els.customToggle.checked) return;
+    const gpuObj = pricingData.gpus.find((g) => g.id === els.gpu.value) ?? defaultGpu;
+    const cloudRate =
+      els.tier.value === 'spot' ? gpuObj.cloudSpotHourly : gpuObj.cloudOnDemandHourly;
+    els.cGpuPrice.value = String(gpuObj.purchasePriceUSD);
+    els.cCloudHr.value = String(cloudRate);
+    els.cTdp.value = String(gpuObj.tdpWatts);
+  }
+
+  function recalculate(persistUrl = false) {
+    const state = getState();
+    els.customPanel.classList.toggle('hidden', !state.custom);
+
+    const gpuObj = pricingData.gpus.find((g) => g.id === state.gpu) ?? defaultGpu;
+    const presetCloudRate =
+      state.tier === 'spot' ? gpuObj.cloudSpotHourly : gpuObj.cloudOnDemandHourly;
+
+    const unitGpuPrice = state.custom ? state.cGpuPrice : gpuObj.purchasePriceUSD;
+    const unitCloudHr = state.custom ? state.cCloudHr : presetCloudRate;
+    const unitTdp = state.custom ? state.cTdp : gpuObj.tdpWatts;
+
+    const hardwareCapex = unitGpuPrice * state.gpuCount + state.chassis;
+    const activeSystemWatts = unitTdp * state.gpuCount + pricingData.defaults.cpuSystemWatts;
+    const monthlyHours = state.hours * 30;
+    const monthlyPowerCost = (activeSystemWatts / 1000) * monthlyHours * state.kwh;
+    const monthlyCloudCost = unitCloudHr * state.gpuCount * monthlyHours;
+    const monthlyNetSavings = monthlyCloudCost - monthlyPowerCost;
+
+    const local24MoTco = hardwareCapex + monthlyPowerCost * 24;
+    const cloud24MoTco = monthlyCloudCost * 24;
+    const savings24Mo = cloud24MoTco - local24MoTco;
+
+    els.hoursBadge.textContent = `${formatNumber(state.hours, 1)} hrs/day`;
+    els.resCapex.textContent = formatCurrency(hardwareCapex);
+    els.resPowerMo.textContent = formatCurrency(monthlyPowerCost);
+    els.resCloudMo.textContent = formatCurrency(monthlyCloudCost);
+    els.res24MoSavings.textContent = formatCurrency(savings24Mo);
+    els.resLocal24Mo.textContent = formatCurrency(local24MoTco);
+    els.resCloud24Mo.textContent = formatCurrency(cloud24MoTco);
+
+    if (monthlyNetSavings <= 0) {
+      els.resBreakeven.textContent = 'Never (Cloud Cheaper)';
+      els.resBreakeven.className = 'text-xl sm:text-2xl font-bold tracking-tight text-amber-300 tabular-nums';
+      els.resMonthlyNet.textContent = `${formatCurrency(monthlyNetSavings)}/mo net`;
+      els.resRoiPill.textContent = 'Cloud Wins';
+      els.resRoiPill.className =
+        'inline-flex items-center rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-300 tabular-nums';
+      els.res24MoSavings.className = 'mt-0.5 text-base font-semibold text-rose-400 tabular-nums truncate';
+    } else {
+      const breakEvenMonths = safeDiv(hardwareCapex, monthlyNetSavings, 0);
+      els.resBreakeven.textContent = `${formatNumber(breakEvenMonths, 1)} Months`;
+      els.resBreakeven.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums';
+      els.resMonthlyNet.textContent = `+${formatCurrency(monthlyNetSavings)}/mo net`;
+
+      if (breakEvenMonths <= 24) {
+        els.resRoiPill.textContent = 'Pays Back < 24 Mo';
+        els.resRoiPill.className =
+          'inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums';
+        els.res24MoSavings.className = 'mt-0.5 text-base font-semibold text-emerald-300 tabular-nums truncate';
+      } else {
+        els.resRoiPill.textContent = 'Long Payback (>24 Mo)';
+        els.resRoiPill.className =
+          'inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 tabular-nums';
+        els.res24MoSavings.className = 'mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate';
+      }
+    }
+
+    const max24Mo = Math.max(1, local24MoTco, cloud24MoTco);
+    const localCapexPct = clampNonNeg(safeDiv(hardwareCapex, max24Mo, 0) * 100);
+    const localPowerPct = clampNonNeg(safeDiv(monthlyPowerCost * 24, max24Mo, 0) * 100);
+    const cloudPct = clampNonNeg(safeDiv(cloud24MoTco, max24Mo, 0) * 100);
+
+    els.barLocalCapex.style.width = `${localCapexPct.toFixed(2)}%`;
+    els.barLocalPower.style.width = `${localPowerPct.toFixed(2)}%`;
+    els.barCloud24Mo.style.width = `${cloudPct.toFixed(2)}%`;
+    els.resTcoDelta.textContent =
+      savings24Mo >= 0
+        ? `Local saves ${formatCurrency(savings24Mo)}`
+        : `Cloud saves ${formatCurrency(Math.abs(savings24Mo))}`;
+
+    if (persistUrl) {
+      writeQueryState(state);
+    }
+  }
+
+  function applyQueryState() {
+    const restored = readQueryState(DEFAULTS);
+    if (pricingData.gpus.some((g) => g.id === restored.gpu)) {
+      els.gpu.value = restored.gpu;
+    }
+    els.gpuCount.value = String(clampRange(restored.gpuCount, 1, 4, 1));
+    if (restored.tier === 'ondemand' || restored.tier === 'spot') {
+      els.tier.value = restored.tier;
+    }
+    els.chassis.value = String(
+      clampRange(restored.chassis, 0, 25000, pricingData.defaults.workstationBaseUSD)
+    );
+    els.hours.value = String(clampRange(restored.hours, 0.5, 24, 6));
+    els.kwh.value = String(clampRange(restored.kwh, 0, 2, pricingData.defaults.electricityKwhUSD));
+    els.customToggle.checked = Boolean(restored.custom);
+    els.cGpuPrice.value = String(clampRange(restored.cGpuPrice, 0, 200000, defaultGpu.purchasePriceUSD));
+    els.cCloudHr.value = String(clampRange(restored.cCloudHr, 0, 50, defaultGpu.cloudOnDemandHourly));
+    els.cTdp.value = String(clampRange(restored.cTdp, 10, 2000, defaultGpu.tdpWatts));
+    syncCustomFromPreset();
+  }
+
+  const controls = [
+    els.gpu,
+    els.gpuCount,
+    els.tier,
+    els.chassis,
+    els.hours,
+    els.kwh,
+    els.customToggle,
+    els.cGpuPrice,
+    els.cCloudHr,
+    els.cTdp,
+  ];
+
+  controls.forEach((el) => {
+    const handler = () => {
+      if (el === els.gpu || el === els.tier || el === els.customToggle) {
+        syncCustomFromPreset();
+      }
+      recalculate(true);
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  applyQueryState();
+  recalculate(false);
+  bindShareButton(() => getState());
+</script>

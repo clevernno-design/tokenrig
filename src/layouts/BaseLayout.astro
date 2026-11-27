@@ -1,0 +1,147 @@
+---
+import '../styles/global.css';
+import { CATEGORIES, CALCULATORS } from '../data/calculators-registry';
+import pricingData from '../data/models-pricing.json';
+import affiliatesData from '../data/affiliates.json';
+
+export interface Props {
+  title: string;
+  description: string;
+  canonicalPath?: string;
+}
+
+const { title, description, canonicalPath } = Astro.props;
+const siteOrigin = Astro.site ?? new URL('https://tokenrig.pages.dev');
+const canonicalUrl = new URL(canonicalPath ?? Astro.url.pathname, siteOrigin).toString();
+const currentPath = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TokenRig" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+
+    <slot name="head" />
+  </head>
+  <body class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+    <!-- Compact Sticky Header (h-12) -->
+    <header class="sticky top-0 z-40 h-12 border-b border-zinc-800/90 bg-zinc-950/90 backdrop-blur-md">
+      <div class="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center gap-5 min-w-0">
+          <a
+            href="/"
+            class="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-100 hover:text-emerald-400 transition-colors shrink-0"
+          >
+            <span class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-xs font-bold">
+              TR
+            </span>
+            <span>TokenRig</span>
+            <span class="hidden sm:inline-block rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-cyan-400">
+              FinOps
+            </span>
+          </a>
+
+          <nav aria-label="Calculator clusters" class="hidden lg:flex items-center gap-4 text-xs text-zinc-400">
+            {
+              CATEGORIES.map((cat) => (
+                <a
+                  href={`/#${cat.id}`}
+                  class="hover:text-emerald-400 transition-colors whitespace-nowrap"
+                >
+                  {cat.shortLabel}
+                </a>
+              ))
+            }
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-2 min-w-0">
+          <label for="header-tool-jumper" class="sr-only">Jump to calculator</label>
+          <select
+            id="header-tool-jumper"
+            aria-label="Jump to calculator"
+            class="w-40 sm:w-56 max-w-full truncate rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 focus:border-emerald-500"
+          >
+            <option value="">Jump to tool (20)...</option>
+            {
+              CATEGORIES.map((cat) => (
+                <optgroup label={cat.label}>
+                  {CALCULATORS.filter((c) => c.category === cat.id).map((calc) => (
+                    <option
+                      value={`/tools/${calc.slug}`}
+                      selected={currentPath.includes(`/tools/${calc.slug}`)}
+                    >
+                      {calc.h1}
+                    </option>
+                  ))}
+                </optgroup>
+              ))
+            }
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 min-w-0">
+      <slot />
+    </main>
+
+    <footer class="border-t border-zinc-800/80 bg-zinc-950 py-8 mt-12">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 text-xs text-zinc-400">
+            <span class="font-semibold text-zinc-200">TokenRig</span>
+            <span>·</span>
+            <span>Static AI FinOps & GPU Engineering Benchmarks</span>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              Pricing Verified: {pricingData.lastUpdated}
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+            {
+              CATEGORIES.map((cat) => (
+                <a href={`/#${cat.id}`} class="hover:text-cyan-400 transition-colors">
+                  {cat.shortLabel}
+                </a>
+              ))
+            }
+          </div>
+        </div>
+
+        <p class="text-[11px] leading-relaxed text-zinc-500">
+          {affiliatesData.ftcDisclosure} All calculations execute locally in your browser with zero external API telemetry. Verify vendor SLA and regional pricing before committing production spend.
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      const jumper = document.getElementById('header-tool-jumper') as HTMLSelectElement | null;
+      if (jumper) {
+        jumper.addEventListener('change', () => {
+          if (jumper.value) {
+            window.location.href = jumper.value;
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

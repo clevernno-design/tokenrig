@@ -1,0 +1,539 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why does a 70B Q4_K_M model need more than 35 GB of VRAM?',
+    answer:
+      'Q4_K_M uses roughly 4.85 bits per weight (0.606 bytes/param) due to higher-precision attention and quantization block scales, putting 70.6B weights near 39.8 GiB. Adding a 16K–32K FP16 KV cache and CUDA runtime buffers pushes total memory past 48 GB.',
+  },
+  {
+    question: 'How much VRAM does KV cache quantization save at long context?',
+    answer:
+      'Switching the KV cache from FP16 (2 bytes per element) to Q8_0 (1 byte) cuts context memory in half, while Q4_0 (0.5 bytes) cuts it by 75%. On an 80-layer 70B model at 32K context, Q8_0 KV caching saves over 5 GiB of VRAM.',
+  },
+  {
+    question: 'Do MoE models like Qwen3 235B-A22B still need VRAM for all 235B parameters?',
+    answer:
+      'Yes. Even though Mixture-of-Experts models only activate a subset of parameters per generated token, all expert weights must reside in GPU memory (or unified memory) to avoid costly PCIe/NVMe expert swapping during inference.',
+  },
+  {
+    question: 'What is included in the OS / CUDA / Metal runtime overhead input?',
+    answer:
+      'Inference engines reserve 1.0–2.5 GiB for CUDA/cuBLAS kernels, activation scratchpads, RoPE buffers, and desktop display compositor allocations. Leaving at least 1.5 GiB of headroom prevents unexpected out-of-memory crashes under load.',
+  },
+];
+
+const defaultModel = pricingData.localModelPresets[1] ?? pricingData.localModelPresets[0];
+const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+---
+
+<CalculatorLayout slug="local-llm-vram-calculator" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-model">Model Preset</label>
+        <select id="vram-model" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.localModelPresets.map((m) => (
+              <option value={m.id} selected={m.id === defaultModel.id}>
+                {m.name} ({m.totalParamsB}B)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-quant">Weight Quantization</label>
+        <select id="vram-quant" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.quantizations.map((q) => (
+              <option value={q.id} selected={q.id === defaultQuant.id}>
+                {q.name} ({q.bytesPerParam} B/param)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-gpu">Target Local GPU / Unified System</label>
+        <select id="vram-gpu" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.gpus.map((g) => (
+              <option value={g.id} selected={g.id === defaultGpu.id}>
+                {g.name}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-gpu-count">GPU Count (1–4)</label>
+        <input
+          id="vram-gpu-count"
+          type="number"
+          min="1"
+          max="4"
+          step="1"
+          value="1"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="vram-context">Context Length (Tokens)</label>
+          <span id="vram-context-badge" class="text-xs font-mono text-cyan-400 tabular-nums">8,192</span>
+        </div>
+        <input
+          id="vram-context"
+          type="number"
+          min="512"
+          max="131072"
+          step="512"
+          value="8192"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-kv-precision">KV Cache Precision</label>
+        <select id="vram-kv-precision" class="w-full px-3 py-2 text-sm">
+          <option value="fp16" selected>FP16 / BF16 (2.0 B/elem)</option>
+          <option value="q8_0">Q8_0 Quantized (1.0 B/elem)</option>
+          <option value="q4_0">Q4_0 Quantized (0.5 B/elem)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-batch">Concurrent Batch Sequences</label>
+        <input
+          id="vram-batch"
+          type="number"
+          min="1"
+          max="64"
+          step="1"
+          value="1"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="vram-overhead">OS / CUDA / Metal Overhead (GB)</label>
+        <input
+          id="vram-overhead"
+          type="number"
+          min="0"
+          max="16"
+          step="0.25"
+          value="1.5"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Hardware & Model Specs Toggle -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <span class="text-xs font-medium text-zinc-200">
+          Custom Hardware &amp; Model Specs Override
+        </span>
+        <input
+          id="vram-custom-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+
+      <div id="vram-custom-panel" class="hidden mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+        <div class="min-w-0">
+          <label class="calc-label" for="vram-custom-params">Custom Parameters (B)</label>
+          <input
+            id="vram-custom-params"
+            type="number"
+            min="0.5"
+            max="2000"
+            step="0.1"
+            value={defaultModel.totalParamsB}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="vram-custom-gpu-vram">Custom VRAM per GPU (GB)</label>
+          <input
+            id="vram-custom-gpu-vram"
+            type="number"
+            min="2"
+            max="1024"
+            step="1"
+            value={defaultGpu.vramGB}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="vram-custom-layers">Transformer Layers</label>
+          <input
+            id="vram-custom-layers"
+            type="number"
+            min="1"
+            max="256"
+            step="1"
+            value={defaultModel.numLayers}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="vram-custom-kv-heads">KV Attention Heads</label>
+          <input
+            id="vram-custom-kv-heads"
+            type="number"
+            min="1"
+            max="128"
+            step="1"
+            value={defaultModel.kvHeads}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results (<= 430px) -->
+  <div slot="results" class="space-y-2.5 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          Total Required VRAM
+        </span>
+        <span
+          id="res-fit-pill"
+          class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums"
+        >
+          Fits Local GPU
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-total-vram" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums">
+          0.0 GB
+        </span>
+        <span id="res-utilization" class="text-xs font-mono text-zinc-300 tabular-nums">
+          0.0% of 24 GB
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Model Weights</div>
+        <div id="res-weights-gb" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0.0 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">KV Cache Footprint</div>
+        <div id="res-kv-gb" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          0.00 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Runtime Overhead</div>
+        <div id="res-overhead-gb" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          0.0 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">VRAM Headroom / Deficit</div>
+        <div id="res-headroom-gb" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          +0.0 GB
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>VRAM Allocation Breakdown</span>
+        <span id="res-avail-summary" class="font-mono tabular-nums text-zinc-300">24 GB Pool</span>
+      </div>
+      <div class="h-3 w-full overflow-hidden rounded-full bg-zinc-800 flex">
+        <div id="bar-weights" class="h-full bg-emerald-500 transition-all duration-150" style="width: 60%"></div>
+        <div id="bar-kv" class="h-full bg-cyan-400 transition-all duration-150" style="width: 25%"></div>
+        <div id="bar-overhead" class="h-full bg-amber-400 transition-all duration-150" style="width: 15%"></div>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-300 tabular-nums">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          Weights <span id="legend-weights" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-cyan-400"></span>
+          KV Cache <span id="legend-kv" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+          Overhead <span id="legend-overhead" class="text-zinc-400">0%</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3 min-w-0">
+    <p>
+      Local LLM GPU memory consumption is the sum of static model weights, dynamic per-token KV cache tensors across all layers and concurrent sequences, and runtime workspace buffers:
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+      <div>Weights (GiB) = (Total_Params_B &times; 10<sup>9</sup> &times; Bytes_Per_Param) / 1024<sup>3</sup></div>
+      <div class="mt-1">KV_Cache (GiB) = (2 &times; Layers &times; KV_Heads &times; Head_Dim &times; KV_Bytes &times; Context &times; Batch) / 1024<sup>3</sup></div>
+      <div class="mt-1">Total_VRAM (GiB) = Weights + KV_Cache + Runtime_Overhead</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      The factor of <code>2</code> in the KV cache formula accounts for separate Key and Value projection tensors stored at every transformer layer. Guarded division returns zero on invalid numeric input or zero pool size.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+    setAffiliateTrigger,
+  } from '../../lib/math';
+
+  const KV_BYTES: Record<string, number> = {
+    fp16: 2.0,
+    q8_0: 1.0,
+    q4_0: 0.5,
+  };
+
+  const defaultModel = pricingData.localModelPresets[1] ?? pricingData.localModelPresets[0];
+  const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+  const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+
+  const DEFAULTS = {
+    model: defaultModel.id,
+    quant: defaultQuant.id,
+    gpu: defaultGpu.id,
+    gpuCount: 1,
+    context: 8192,
+    kv: 'fp16',
+    batch: 1,
+    overhead: 1.5,
+    custom: false,
+    cParams: defaultModel.totalParamsB,
+    cGpuVram: defaultGpu.vramGB,
+    cLayers: defaultModel.numLayers,
+    cKvHeads: defaultModel.kvHeads,
+  };
+
+  const els = {
+    model: document.getElementById('vram-model') as HTMLSelectElement,
+    quant: document.getElementById('vram-quant') as HTMLSelectElement,
+    gpu: document.getElementById('vram-gpu') as HTMLSelectElement,
+    gpuCount: document.getElementById('vram-gpu-count') as HTMLInputElement,
+    context: document.getElementById('vram-context') as HTMLInputElement,
+    contextBadge: document.getElementById('vram-context-badge') as HTMLElement,
+    kv: document.getElementById('vram-kv-precision') as HTMLSelectElement,
+    batch: document.getElementById('vram-batch') as HTMLInputElement,
+    overhead: document.getElementById('vram-overhead') as HTMLInputElement,
+    customToggle: document.getElementById('vram-custom-toggle') as HTMLInputElement,
+    customPanel: document.getElementById('vram-custom-panel') as HTMLElement,
+    cParams: document.getElementById('vram-custom-params') as HTMLInputElement,
+    cGpuVram: document.getElementById('vram-custom-gpu-vram') as HTMLInputElement,
+    cLayers: document.getElementById('vram-custom-layers') as HTMLInputElement,
+    cKvHeads: document.getElementById('vram-custom-kv-heads') as HTMLInputElement,
+    resTotalVram: document.getElementById('res-total-vram') as HTMLElement,
+    resUtilization: document.getElementById('res-utilization') as HTMLElement,
+    resFitPill: document.getElementById('res-fit-pill') as HTMLElement,
+    resWeights: document.getElementById('res-weights-gb') as HTMLElement,
+    resKv: document.getElementById('res-kv-gb') as HTMLElement,
+    resOverhead: document.getElementById('res-overhead-gb') as HTMLElement,
+    resHeadroom: document.getElementById('res-headroom-gb') as HTMLElement,
+    resAvailSummary: document.getElementById('res-avail-summary') as HTMLElement,
+    barWeights: document.getElementById('bar-weights') as HTMLElement,
+    barKv: document.getElementById('bar-kv') as HTMLElement,
+    barOverhead: document.getElementById('bar-overhead') as HTMLElement,
+    legendWeights: document.getElementById('legend-weights') as HTMLElement,
+    legendKv: document.getElementById('legend-kv') as HTMLElement,
+    legendOverhead: document.getElementById('legend-overhead') as HTMLElement,
+  };
+
+  function getState() {
+    return {
+      model: els.model.value,
+      quant: els.quant.value,
+      gpu: els.gpu.value,
+      gpuCount: clampRange(els.gpuCount.value, 1, 4, 1),
+      context: clampRange(els.context.value, 512, 131072, 8192),
+      kv: els.kv.value,
+      batch: clampRange(els.batch.value, 1, 64, 1),
+      overhead: clampRange(els.overhead.value, 0, 16, 1.5),
+      custom: els.customToggle.checked,
+      cParams: clampRange(els.cParams.value, 0.5, 2000, defaultModel.totalParamsB),
+      cGpuVram: clampRange(els.cGpuVram.value, 2, 1024, defaultGpu.vramGB),
+      cLayers: clampRange(els.cLayers.value, 1, 256, defaultModel.numLayers),
+      cKvHeads: clampRange(els.cKvHeads.value, 1, 128, defaultModel.kvHeads),
+    };
+  }
+
+  function syncCustomInputsFromPresets() {
+    if (els.customToggle.checked) return;
+    const modelObj =
+      pricingData.localModelPresets.find((m) => m.id === els.model.value) ?? defaultModel;
+    const gpuObj = pricingData.gpus.find((g) => g.id === els.gpu.value) ?? defaultGpu;
+    els.cParams.value = String(modelObj.totalParamsB);
+    els.cGpuVram.value = String(gpuObj.vramGB);
+    els.cLayers.value = String(modelObj.numLayers);
+    els.cKvHeads.value = String(modelObj.kvHeads);
+  }
+
+  function recalculate(persistUrl = false) {
+    const state = getState();
+    els.customPanel.classList.toggle('hidden', !state.custom);
+
+    const modelObj =
+      pricingData.localModelPresets.find((m) => m.id === state.model) ?? defaultModel;
+    const quantObj =
+      pricingData.quantizations.find((q) => q.id === state.quant) ?? defaultQuant;
+    const gpuObj = pricingData.gpus.find((g) => g.id === state.gpu) ?? defaultGpu;
+
+    const totalParamsB = state.custom ? state.cParams : modelObj.totalParamsB;
+    const numLayers = state.custom ? state.cLayers : modelObj.numLayers;
+    const kvHeads = state.custom ? state.cKvHeads : modelObj.kvHeads;
+    const headDim = modelObj.headDim;
+    const singleGpuVramGB = state.custom ? state.cGpuVram : gpuObj.vramGB;
+
+    const bytesPerParam = clampNonNeg(quantObj.bytesPerParam, 0.606);
+    const kvBytesPerElem = KV_BYTES[state.kv] ?? 2.0;
+
+    const gibDivisor = 1024 * 1024 * 1024;
+    const weightsGB = (totalParamsB * 1e9 * bytesPerParam) / gibDivisor;
+    const kvBytesPerToken = 2 * numLayers * kvHeads * headDim * kvBytesPerElem;
+    const kvCacheGB = (kvBytesPerToken * state.context * state.batch) / gibDivisor;
+    const overheadGB = state.overhead;
+    const totalVramGB = weightsGB + kvCacheGB + overheadGB;
+
+    const availableGpuVramGB = singleGpuVramGB * state.gpuCount;
+    const headroomGB = availableGpuVramGB - totalVramGB;
+    const utilizationPct = safeDiv(totalVramGB, availableGpuVramGB, 0) * 100;
+    const isExceeded = totalVramGB > availableGpuVramGB;
+
+    els.contextBadge.textContent = formatNumber(state.context, 0);
+    els.resTotalVram.textContent = `${formatNumber(totalVramGB, 1)} GB`;
+    els.resUtilization.textContent = `${formatPercent(utilizationPct, 1)} of ${formatNumber(availableGpuVramGB, 0)} GB`;
+
+    els.resWeights.textContent = `${formatNumber(weightsGB, 1)} GB`;
+    els.resKv.textContent = `${formatNumber(kvCacheGB, 2)} GB`;
+    els.resOverhead.textContent = `${formatNumber(overheadGB, 1)} GB`;
+    els.resAvailSummary.textContent = `${formatNumber(availableGpuVramGB, 0)} GB (${state.gpuCount}x)`;
+
+    if (isExceeded) {
+      const deficit = Math.abs(headroomGB);
+      els.resHeadroom.textContent = `-${formatNumber(deficit, 1)} GB`;
+      els.resHeadroom.className = 'mt-0.5 text-base font-semibold text-rose-400 tabular-nums truncate';
+      els.resTotalVram.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-rose-300 tabular-nums';
+      els.resFitPill.textContent = `Overflow +${formatNumber(deficit, 1)} GB`;
+      els.resFitPill.className =
+        'inline-flex items-center rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300 tabular-nums';
+      setAffiliateTrigger('vram_exceeded');
+    } else {
+      els.resHeadroom.textContent = `+${formatNumber(headroomGB, 1)} GB`;
+      els.resHeadroom.className = 'mt-0.5 text-base font-semibold text-emerald-300 tabular-nums truncate';
+      els.resTotalVram.className = 'text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums';
+      els.resFitPill.textContent = `Fits · ${formatNumber(headroomGB, 1)} GB Free`;
+      els.resFitPill.className =
+        'inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums';
+      setAffiliateTrigger(null);
+    }
+
+    const weightsPct = safeDiv(weightsGB, totalVramGB, 0) * 100;
+    const kvPct = safeDiv(kvCacheGB, totalVramGB, 0) * 100;
+    const overheadPct = Math.max(0, 100 - weightsPct - kvPct);
+
+    els.barWeights.style.width = `${weightsPct.toFixed(2)}%`;
+    els.barKv.style.width = `${kvPct.toFixed(2)}%`;
+    els.barOverhead.style.width = `${overheadPct.toFixed(2)}%`;
+
+    els.legendWeights.textContent = formatPercent(weightsPct, 0);
+    els.legendKv.textContent = formatPercent(kvPct, 0);
+    els.legendOverhead.textContent = formatPercent(overheadPct, 0);
+
+    if (persistUrl) {
+      writeQueryState(state);
+    }
+  }
+
+  function applyQueryState() {
+    const restored = readQueryState(DEFAULTS);
+    if (pricingData.localModelPresets.some((m) => m.id === restored.model)) {
+      els.model.value = restored.model;
+    }
+    if (pricingData.quantizations.some((q) => q.id === restored.quant)) {
+      els.quant.value = restored.quant;
+    }
+    if (pricingData.gpus.some((g) => g.id === restored.gpu)) {
+      els.gpu.value = restored.gpu;
+    }
+    els.gpuCount.value = String(clampRange(restored.gpuCount, 1, 4, 1));
+    els.context.value = String(clampRange(restored.context, 512, 131072, 8192));
+    if (restored.kv in KV_BYTES) {
+      els.kv.value = restored.kv;
+    }
+    els.batch.value = String(clampRange(restored.batch, 1, 64, 1));
+    els.overhead.value = String(clampRange(restored.overhead, 0, 16, 1.5));
+    els.customToggle.checked = Boolean(restored.custom);
+    els.cParams.value = String(clampRange(restored.cParams, 0.5, 2000, defaultModel.totalParamsB));
+    els.cGpuVram.value = String(clampRange(restored.cGpuVram, 2, 1024, defaultGpu.vramGB));
+    els.cLayers.value = String(clampRange(restored.cLayers, 1, 256, defaultModel.numLayers));
+    els.cKvHeads.value = String(clampRange(restored.cKvHeads, 1, 128, defaultModel.kvHeads));
+    syncCustomInputsFromPresets();
+  }
+
+  const allInputs = [
+    els.model,
+    els.quant,
+    els.gpu,
+    els.gpuCount,
+    els.context,
+    els.kv,
+    els.batch,
+    els.overhead,
+    els.customToggle,
+    els.cParams,
+    els.cGpuVram,
+    els.cLayers,
+    els.cKvHeads,
+  ];
+
+  allInputs.forEach((el) => {
+    const handler = () => {
+      if (el === els.model || el === els.gpu || el === els.customToggle) {
+        syncCustomInputsFromPresets();
+      }
+      recalculate(true);
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  applyQueryState();
+  recalculate(false);
+  bindShareButton(() => getState());
+</script>

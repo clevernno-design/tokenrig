@@ -1,0 +1,532 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const defaultModelId = 'claude-sonnet-4-5';
+const defaultModel =
+  pricingData.llms.find((m) => m.id === defaultModelId) ?? pricingData.llms[0];
+
+const faqs: FAQItem[] = [
+  {
+    question: 'What is a healthy gross margin for an AI micro-SaaS?',
+    answer:
+      'Traditional B2B SaaS targets 75% to 85% gross margin, while AI-native apps typically aim for 65% to 80% after LLM token COGS, Stripe fees, and hosting. Margins below 50% leave too little contribution margin to fund customer acquisition and support.',
+  },
+  {
+    question: 'How do Stripe processing fees affect low-ticket AI plans?',
+    answer:
+      'Payment fees combine a percentage cut and a fixed per-transaction fee, which disproportionately erodes $9 to $19 monthly plans. On a $10 subscription, standard card processing consumes roughly 5.9% of top-line revenue before a single token is generated.',
+  },
+  {
+    question: 'Why do power users wreck average AI SaaS unit economics?',
+    answer:
+      'Token consumption typically follows a heavy-tailed distribution where the top 5% of seats generate 40% to 60% of total inference volume. Modeling the mean alone hides negative-margin cohorts unless you apply tiered routing, caching, or fair-use caps.',
+  },
+  {
+    question: 'How can I raise my AI wrapper gross margin without raising prices?',
+    answer:
+      'Route classification and simple drafts to fast mini models, enable prompt caching on repeated system instructions, trim verbose JSON schemas, and batch non-interactive background jobs to cut token COGS by 40% to 75%.',
+  },
+];
+---
+
+<CalculatorLayout slug="ai-saas-gross-margin" faqs={faqs}>
+  <div slot="inputs" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+      <h2 class="text-sm font-semibold text-zinc-100">Subscription &amp; Unit Usage Inputs</h2>
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-cyan-300 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/40"
+        />
+        <span>Custom Rate</span>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="min-w-0 sm:col-span-2">
+        <label for="model-select" class="calc-label">LLM Model</label>
+        <select id="model-select" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.llms.map((model) => (
+              <option value={model.id} selected={model.id === defaultModel.id}>
+                {model.name} ({model.provider}) — ${model.inputPer1M.toFixed(2)} / ${model.outputPer1M.toFixed(2)} per 1M
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label for="seat-price" class="calc-label">Monthly Price / Seat ($)</label>
+        <input
+          id="seat-price"
+          type="number"
+          min="0"
+          step="1"
+          value="29"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="subscribers" class="calc-label">Active Subscribers</label>
+        <input
+          id="subscribers"
+          type="number"
+          min="0"
+          step="10"
+          value="150"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="reqs-per-user" class="calc-label">Avg Requests / User / Mo</label>
+        <input
+          id="reqs-per-user"
+          type="number"
+          min="0"
+          step="10"
+          value="250"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="fixed-infra" class="calc-label">Monthly Fixed Hosting ($)</label>
+        <input
+          id="fixed-infra"
+          type="number"
+          min="0"
+          step="10"
+          value="250"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="input-tokens" class="calc-label">Avg Input Tokens / Request</label>
+        <input
+          id="input-tokens"
+          type="number"
+          min="0"
+          step="100"
+          value="2000"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Avg Output Tokens / Request</label>
+        <input
+          id="output-tokens"
+          type="number"
+          min="0"
+          step="50"
+          value="500"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div
+      id="custom-rate-panel"
+      class="hidden rounded-lg border border-cyan-500/30 bg-zinc-950/60 p-3 space-y-2.5"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-cyan-300">Custom Token &amp; Payment Fee Overrides</span>
+        <span class="text-[11px] text-zinc-400 font-mono">Overrides preset rates</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Input Rate ($ / 1M tokens)</label>
+          <input
+            id="custom-input-rate"
+            type="number"
+            min="0"
+            step="0.01"
+            value={defaultModel.inputPer1M}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Output Rate ($ / 1M tokens)</label>
+          <input
+            id="custom-output-rate"
+            type="number"
+            min="0"
+            step="0.01"
+            value={defaultModel.outputPer1M}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-stripe-pct" class="calc-label">Stripe Percentage Fee (%)</label>
+          <input
+            id="custom-stripe-pct"
+            type="number"
+            min="0"
+            max="100"
+            step="0.1"
+            value={pricingData.defaults.stripeFeePct}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-stripe-fixed" class="calc-label">Stripe Fixed Fee ($ / txn)</label>
+          <input
+            id="custom-stripe-fixed"
+            type="number"
+            min="0"
+            step="0.01"
+            value={pricingData.defaults.stripeFixedFeeUSD}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-[11px] text-zinc-400">
+      <span>
+        Default Stripe rate: <span class="text-zinc-200 font-mono tabular-nums">{pricingData.defaults.stripeFeePct}% + ${pricingData.defaults.stripeFixedFeeUSD.toFixed(2)}</span>
+      </span>
+      <span id="active-rate-summary" class="font-mono text-emerald-400 tabular-nums">
+        ${defaultModel.inputPer1M.toFixed(2)} in / ${defaultModel.outputPer1M.toFixed(2)} out
+      </span>
+    </div>
+  </div>
+
+  <div slot="results" class="space-y-2.5">
+    <!-- Hero KPI Banner -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Gross Margin</div>
+          <div id="res-gross-margin" class="mt-0.5 text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
+            0.0%
+          </div>
+        </div>
+        <div class="text-right min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Net Profit / User</div>
+          <div id="res-profit-user" class="mt-0.5 text-lg sm:text-xl font-semibold text-zinc-100 tabular-nums">
+            $0.00
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <span
+          id="res-health-badge"
+          class="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Healthy SaaS Margin
+        </span>
+        <span id="res-cost-per-req" class="text-[11px] font-mono text-zinc-400 tabular-nums">
+          $0.0000 / req
+        </span>
+      </div>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2">
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly MRR</div>
+        <div id="res-mrr" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">$0.00</div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Total Monthly COGS</div>
+        <div id="res-total-cogs" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">$0.00</div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Net Profit</div>
+        <div id="res-net-profit" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums truncate">$0.00</div>
+      </div>
+      <div class="min-w-0 rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+        <div class="text-[11px] text-zinc-400 truncate">AI Token Cost / User</div>
+        <div id="res-ai-user" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">$0.00</div>
+      </div>
+    </div>
+
+    <!-- Stacked Revenue Breakdown Bar -->
+    <div class="rounded-lg border border-zinc-800/80 bg-zinc-950/50 p-2.5 space-y-2">
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="font-medium text-zinc-300">Revenue Allocation</span>
+        <span id="res-bar-caption" class="font-mono text-zinc-400 tabular-nums">% of MRR</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-ai" class="h-full bg-cyan-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-stripe" class="h-full bg-amber-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-infra" class="h-full bg-violet-400 transition-all duration-200" style="width: 0%"></div>
+        <div id="bar-margin" class="h-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>AI API</span>
+          <span id="leg-ai" class="font-mono text-zinc-200 tabular-nums">0%</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>Stripe Fees</span>
+          <span id="leg-stripe" class="font-mono text-zinc-200 tabular-nums">0%</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-violet-400 shrink-0"></span>Infra</span>
+          <span id="leg-infra" class="font-mono text-zinc-200 tabular-nums">0%</span>
+        </div>
+        <div class="flex items-center justify-between min-w-0">
+          <span class="inline-flex items-center gap-1.5 truncate"><span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>Net Margin</span>
+          <span id="leg-margin" class="font-mono text-zinc-200 tabular-nums">0%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3">
+    <p>
+      This calculator models AI SaaS unit economics by combining variable LLM token consumption, payment gateway transaction fees, and fixed monthly hosting costs against recurring seat revenue.
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-xs text-zinc-200 space-y-1.5">
+      <div>CostPerReq = (InputTokens * InputRatePer1M + OutputTokens * OutputRatePer1M) / 1,000,000</div>
+      <div>AI_Cost_User = RequestsPerUserMonth * CostPerReq</div>
+      <div>StripeFee_User = SeatPrice &gt; 0 ? (SeatPrice * StripePct / 100) + StripeFixedUSD : 0</div>
+      <div>MRR = SeatPrice * ActiveSubscribers</div>
+      <div>TotalCOGS = (AI_Cost_User + StripeFee_User) * ActiveSubscribers + FixedHostingUSD</div>
+      <div>GrossMarginPct = ((MRR - TotalCOGS) / MRR) * 100</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      When monthly seat price is $0 (free tier), payment processing fees are zeroed out so you can inspect pure inference burn. If MRR is zero while fixed hosting or API usage is positive, margin reflects negative unit economics without division by zero.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const DEFAULT_MODEL_ID = 'claude-sonnet-4-5';
+  const defaults = {
+    model: DEFAULT_MODEL_ID,
+    price: 29,
+    subs: 150,
+    reqs: 250,
+    inTok: 2000,
+    outTok: 500,
+    infra: 250,
+    custom: false,
+    cIn: pricingData.llms.find((m) => m.id === DEFAULT_MODEL_ID)?.inputPer1M ?? 3.0,
+    cOut: pricingData.llms.find((m) => m.id === DEFAULT_MODEL_ID)?.outputPer1M ?? 15.0,
+    sPct: pricingData.defaults.stripeFeePct,
+    sFix: pricingData.defaults.stripeFixedFeeUSD,
+  };
+
+  const modelEl = document.getElementById('model-select') as HTMLSelectElement;
+  const priceEl = document.getElementById('seat-price') as HTMLInputElement;
+  const subsEl = document.getElementById('subscribers') as HTMLInputElement;
+  const reqsEl = document.getElementById('reqs-per-user') as HTMLInputElement;
+  const infraEl = document.getElementById('fixed-infra') as HTMLInputElement;
+  const inTokEl = document.getElementById('input-tokens') as HTMLInputElement;
+  const outTokEl = document.getElementById('output-tokens') as HTMLInputElement;
+  const customToggleEl = document.getElementById('custom-rate-toggle') as HTMLInputElement;
+  const customPanelEl = document.getElementById('custom-rate-panel') as HTMLElement;
+  const cInEl = document.getElementById('custom-input-rate') as HTMLInputElement;
+  const cOutEl = document.getElementById('custom-output-rate') as HTMLInputElement;
+  const sPctEl = document.getElementById('custom-stripe-pct') as HTMLInputElement;
+  const sFixEl = document.getElementById('custom-stripe-fixed') as HTMLInputElement;
+  const rateSummaryEl = document.getElementById('active-rate-summary') as HTMLElement;
+
+  const resMarginEl = document.getElementById('res-gross-margin') as HTMLElement;
+  const resProfitUserEl = document.getElementById('res-profit-user') as HTMLElement;
+  const resBadgeEl = document.getElementById('res-health-badge') as HTMLElement;
+  const resCostReqEl = document.getElementById('res-cost-per-req') as HTMLElement;
+  const resMrrEl = document.getElementById('res-mrr') as HTMLElement;
+  const resCogsEl = document.getElementById('res-total-cogs') as HTMLElement;
+  const resNetProfitEl = document.getElementById('res-net-profit') as HTMLElement;
+  const resAiUserEl = document.getElementById('res-ai-user') as HTMLElement;
+  const resBarCaptionEl = document.getElementById('res-bar-caption') as HTMLElement;
+
+  const barAiEl = document.getElementById('bar-ai') as HTMLElement;
+  const barStripeEl = document.getElementById('bar-stripe') as HTMLElement;
+  const barInfraEl = document.getElementById('bar-infra') as HTMLElement;
+  const barMarginEl = document.getElementById('bar-margin') as HTMLElement;
+
+  const legAiEl = document.getElementById('leg-ai') as HTMLElement;
+  const legStripeEl = document.getElementById('leg-stripe') as HTMLElement;
+  const legInfraEl = document.getElementById('leg-infra') as HTMLElement;
+  const legMarginEl = document.getElementById('leg-margin') as HTMLElement;
+
+  function findModel(id: string) {
+    return pricingData.llms.find((m) => m.id === id) ?? pricingData.llms[0];
+  }
+
+  function applyInitialState() {
+    const q = readQueryState(defaults);
+    const validModel = findModel(q.model);
+    modelEl.value = validModel.id;
+    priceEl.value = String(clampNonNeg(q.price, defaults.price));
+    subsEl.value = String(clampNonNeg(q.subs, defaults.subs));
+    reqsEl.value = String(clampNonNeg(q.reqs, defaults.reqs));
+    infraEl.value = String(clampNonNeg(q.infra, defaults.infra));
+    inTokEl.value = String(clampNonNeg(q.inTok, defaults.inTok));
+    outTokEl.value = String(clampNonNeg(q.outTok, defaults.outTok));
+    customToggleEl.checked = Boolean(q.custom);
+    cInEl.value = String(customToggleEl.checked ? clampNonNeg(q.cIn, validModel.inputPer1M) : validModel.inputPer1M);
+    cOutEl.value = String(customToggleEl.checked ? clampNonNeg(q.cOut, validModel.outputPer1M) : validModel.outputPer1M);
+    sPctEl.value = String(clampRange(q.sPct, 0, 100, pricingData.defaults.stripeFeePct));
+    sFixEl.value = String(clampNonNeg(q.sFix, pricingData.defaults.stripeFixedFeeUSD));
+  }
+
+  function getState() {
+    return {
+      model: modelEl.value,
+      price: clampNonNeg(priceEl.value, 0),
+      subs: clampNonNeg(subsEl.value, 0),
+      reqs: clampNonNeg(reqsEl.value, 0),
+      inTok: clampNonNeg(inTokEl.value, 0),
+      outTok: clampNonNeg(outTokEl.value, 0),
+      infra: clampNonNeg(infraEl.value, 0),
+      custom: customToggleEl.checked,
+      cIn: clampNonNeg(cInEl.value, 0),
+      cOut: clampNonNeg(cOutEl.value, 0),
+      sPct: clampRange(sPctEl.value, 0, 100, pricingData.defaults.stripeFeePct),
+      sFix: clampNonNeg(sFixEl.value, pricingData.defaults.stripeFixedFeeUSD),
+    };
+  }
+
+  function update() {
+    const s = getState();
+    const model = findModel(s.model);
+    customPanelEl.classList.toggle('hidden', !s.custom);
+
+    const inputRate = s.custom ? s.cIn : model.inputPer1M;
+    const outputRate = s.custom ? s.cOut : model.outputPer1M;
+    const stripePct = s.custom ? s.sPct : pricingData.defaults.stripeFeePct;
+    const stripeFixed = s.custom ? s.sFix : pricingData.defaults.stripeFixedFeeUSD;
+
+    rateSummaryEl.textContent = `$${inputRate.toFixed(2)} in / $${outputRate.toFixed(2)} out`;
+
+    const costPerReq = (s.inTok * inputRate + s.outTok * outputRate) / 1_000_000;
+    const aiCostPerUser = s.reqs * costPerReq;
+    const stripeFeePerUser = s.price > 0 ? s.price * (stripePct / 100) + stripeFixed : 0;
+
+    const mrr = s.price * s.subs;
+    const totalAiCost = aiCostPerUser * s.subs;
+    const totalStripeFees = stripeFeePerUser * s.subs;
+    const totalCogs = totalAiCost + totalStripeFees + s.infra;
+    const totalNetProfit = mrr - totalCogs;
+
+    const infraPerUser = s.subs > 0 ? safeDiv(s.infra, s.subs, 0) : 0;
+    const cogsPerUser = aiCostPerUser + stripeFeePerUser + infraPerUser;
+    const profitPerUser = s.subs > 0 ? s.price - cogsPerUser : -s.infra;
+
+    const grossMarginPct = mrr > 0 ? safeDiv(totalNetProfit, mrr, 0) * 100 : totalCogs > 0 ? -100 : 0;
+
+    resMarginEl.textContent = formatPercent(grossMarginPct, 1);
+    resProfitUserEl.textContent = formatCurrency(profitPerUser);
+    resCostReqEl.textContent = `${formatCurrency(costPerReq)} / req`;
+    resMrrEl.textContent = formatCurrency(mrr);
+    resCogsEl.textContent = formatCurrency(totalCogs);
+    resNetProfitEl.textContent = formatCurrency(totalNetProfit);
+    resAiUserEl.textContent = formatCurrency(aiCostPerUser);
+
+    resMarginEl.className = 'mt-0.5 text-2xl sm:text-3xl font-bold tabular-nums';
+    resNetProfitEl.className = 'mt-0.5 text-base font-semibold tabular-nums truncate';
+    if (grossMarginPct >= 75) {
+      resMarginEl.classList.add('text-emerald-400');
+      resNetProfitEl.classList.add('text-emerald-400');
+      resBadgeEl.className =
+        'inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+      resBadgeEl.textContent = 'Healthy Margin (75%+ SaaS Target)';
+    } else if (grossMarginPct >= 50) {
+      resMarginEl.classList.add('text-cyan-400');
+      resNetProfitEl.classList.add('text-cyan-300');
+      resBadgeEl.className =
+        'inline-flex items-center rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300';
+      resBadgeEl.textContent = 'Moderate Margin (Monitor Token Growth)';
+    } else if (grossMarginPct >= 0) {
+      resMarginEl.classList.add('text-amber-400');
+      resNetProfitEl.classList.add('text-amber-300');
+      resBadgeEl.className =
+        'inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+      resBadgeEl.textContent = 'Compressed Margin (Optimize Model/Pricing)';
+    } else {
+      resMarginEl.classList.add('text-rose-400');
+      resNetProfitEl.classList.add('text-rose-400');
+      resBadgeEl.className =
+        'inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300';
+      resBadgeEl.textContent = 'Negative Margin (Operating at a Loss)';
+    }
+
+    // Stacked breakdown bar
+    if (mrr > 0 && totalNetProfit >= 0) {
+      const aiPct = clampRange(safeDiv(totalAiCost, mrr, 0) * 100, 0, 100, 0);
+      const stPct = clampRange(safeDiv(totalStripeFees, mrr, 0) * 100, 0, 100, 0);
+      const infPct = clampRange(safeDiv(s.infra, mrr, 0) * 100, 0, 100, 0);
+      const marPct = Math.max(0, 100 - aiPct - stPct - infPct);
+
+      barAiEl.style.width = `${aiPct.toFixed(1)}%`;
+      barStripeEl.style.width = `${stPct.toFixed(1)}%`;
+      barInfraEl.style.width = `${infPct.toFixed(1)}%`;
+      barMarginEl.style.width = `${marPct.toFixed(1)}%`;
+
+      resBarCaptionEl.textContent = '% of Monthly MRR';
+      legAiEl.textContent = formatPercent(aiPct, 1);
+      legStripeEl.textContent = formatPercent(stPct, 1);
+      legInfraEl.textContent = formatPercent(infPct, 1);
+      legMarginEl.textContent = formatPercent(marPct, 1);
+    } else if (totalCogs > 0) {
+      const aiPct = clampRange(safeDiv(totalAiCost, totalCogs, 0) * 100, 0, 100, 0);
+      const stPct = clampRange(safeDiv(totalStripeFees, totalCogs, 0) * 100, 0, 100, 0);
+      const infPct = Math.max(0, 100 - aiPct - stPct);
+
+      barAiEl.style.width = `${aiPct.toFixed(1)}%`;
+      barStripeEl.style.width = `${stPct.toFixed(1)}%`;
+      barInfraEl.style.width = `${infPct.toFixed(1)}%`;
+      barMarginEl.style.width = '0%';
+
+      resBarCaptionEl.textContent = '% of Total Cost (Loss State)';
+      legAiEl.textContent = formatPercent(aiPct, 1);
+      legStripeEl.textContent = formatPercent(stPct, 1);
+      legInfraEl.textContent = formatPercent(infPct, 1);
+      legMarginEl.textContent = formatPercent(grossMarginPct, 1);
+    } else {
+      barAiEl.style.width = '0%';
+      barStripeEl.style.width = '0%';
+      barInfraEl.style.width = '0%';
+      barMarginEl.style.width = '0%';
+      resBarCaptionEl.textContent = '% of MRR';
+      legAiEl.textContent = '0.0%';
+      legStripeEl.textContent = '0.0%';
+      legInfraEl.textContent = '0.0%';
+      legMarginEl.textContent = '0.0%';
+    }
+
+    writeQueryState(s);
+  }
+
+  modelEl.addEventListener('change', () => {
+    const model = findModel(modelEl.value);
+    if (!customToggleEl.checked) {
+      cInEl.value = String(model.inputPer1M);
+      cOutEl.value = String(model.outputPer1M);
+    }
+    update();
+  });
+
+  [priceEl, subsEl, reqsEl, infraEl, inTokEl, outTokEl, customToggleEl, cInEl, cOutEl, sPctEl, sFixEl].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  applyInitialState();
+  update();
+  bindShareButton(() => getState());
+</script>

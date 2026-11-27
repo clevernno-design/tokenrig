@@ -1,0 +1,499 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why do multi-GPU AI rigs require an ATX 3.1 PSU with 20%+ headroom?',
+    answer:
+      'Modern GPUs exhibit microsecond power excursions (transient spikes) reaching 1.5x–2.0x their rated TDP when prompt prefill begins. ATX 3.1 power supplies are validated to handle 200% power excursions without tripping over-current protection.',
+  },
+  {
+    question: 'Will a dual RTX 4090 or RTX 5090 workstation trip a standard 15A US wall outlet?',
+    answer:
+      'A standard 120V / 15A North American circuit supports 1,800W peak (1,440W continuous at 80% NEC derating). Two 450W–575W GPUs plus a 180W host CPU draw 1,080W–1,330W at full load, sitting right near the safe continuous circuit ceiling.',
+  },
+  {
+    question: 'How much power does a multi-GPU workstation consume while idle?',
+    answer:
+      'Each discrete desktop GPU typically draws 18W–30W at idle (higher on multi-monitor Windows setups, lower on headless Linux with persistence mode enabled), plus 45W–65W for the CPU, chipset, fans, and NVMe drives.',
+  },
+  {
+    question: 'Does PSU 80+ efficiency affect the monthly electricity bill?',
+    answer:
+      'Yes. At 50%–80% load, an 80+ Platinum or Titanium unit converts AC wall power at ~92% efficiency, whereas a lower-efficiency unit wastes more power as heat. You can factor PSU efficiency directly into your custom electricity rate or host draw.',
+  },
+];
+
+const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+---
+
+<CalculatorLayout slug="multi-gpu-psu-electricity" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-gpu">GPU Model</label>
+        <select id="psu-gpu" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.gpus.map((g) => (
+              <option value={g.id} selected={g.id === defaultGpu.id}>
+                {g.name} ({g.tdpWatts}W TDP)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-gpu-count">GPU Count (1–4)</label>
+        <input
+          id="psu-gpu-count"
+          type="number"
+          min="1"
+          max="4"
+          step="1"
+          value="2"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-cpu-watts">CPU / Motherboard / Cooling Base (W)</label>
+        <input
+          id="psu-cpu-watts"
+          type="number"
+          min="20"
+          max="1000"
+          step="10"
+          value={pricingData.defaults.cpuSystemWatts}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="psu-headroom">Transient Spike Headroom (%)</label>
+          <span id="psu-headroom-badge" class="text-xs font-mono text-cyan-400 tabular-nums">
+            {pricingData.defaults.psuHeadroomPct}%
+          </span>
+        </div>
+        <input
+          id="psu-headroom"
+          type="number"
+          min="0"
+          max="60"
+          step="5"
+          value={pricingData.defaults.psuHeadroomPct}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-peak-hours">Daily Peak Hours</label>
+        <input
+          id="psu-peak-hours"
+          type="number"
+          min="0"
+          max="24"
+          step="0.5"
+          value="6"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-idle-hours">Daily Idle Hours</label>
+        <input
+          id="psu-idle-hours"
+          type="number"
+          min="0"
+          max="24"
+          step="0.5"
+          value="18"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="psu-kwh">Electricity ($/kWh)</label>
+        <input
+          id="psu-kwh"
+          type="number"
+          min="0"
+          max="2"
+          step="0.01"
+          value={pricingData.defaults.electricityKwhUSD}
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Hardware Specs Toggle -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <span class="text-xs font-medium text-zinc-200">
+          Custom Hardware Specs &amp; Wall Efficiency Override
+        </span>
+        <input
+          id="psu-custom-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+
+      <div id="psu-custom-panel" class="hidden mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+        <div class="min-w-0">
+          <label class="calc-label" for="psu-custom-tdp">Custom GPU TDP (W)</label>
+          <input
+            id="psu-custom-tdp"
+            type="number"
+            min="25"
+            max="2000"
+            step="10"
+            value={defaultGpu.tdpWatts}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="psu-custom-idle">Idle System Draw (W)</label>
+          <input
+            id="psu-custom-idle"
+            type="number"
+            min="5"
+            max="500"
+            step="5"
+            value="95"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="psu-custom-eff">PSU Efficiency (%)</label>
+          <input
+            id="psu-custom-eff"
+            type="number"
+            min="70"
+            max="98"
+            step="1"
+            value="92"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results (<= 430px) -->
+  <div slot="results" class="space-y-2.5 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          Recommended ATX 3.1 PSU Tier
+        </span>
+        <span
+          id="res-circuit-pill"
+          class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums"
+        >
+          15A Circuit Safe
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-psu-tier" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums">
+          1600W ATX 3.1
+        </span>
+        <span id="res-req-watts" class="text-xs font-mono text-zinc-300 tabular-nums">
+          1,296W sized
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Continuous Peak Draw</div>
+        <div id="res-peak-watts" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0 W
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Energy (Wall)</div>
+        <div id="res-monthly-kwh" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          0 kWh
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Electricity Bill</div>
+        <div id="res-monthly-bill" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Annual Electricity Bill</div>
+        <div id="res-annual-bill" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          $0.00
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>PSU Capacity Allocation</span>
+        <span id="res-annual-kwh" class="font-mono tabular-nums text-zinc-300">0 kWh/yr</span>
+      </div>
+      <div class="h-3 w-full overflow-hidden rounded-full bg-zinc-800 flex">
+        <div id="bar-gpu-watts" class="h-full bg-emerald-500 transition-all duration-150" style="width: 65%"></div>
+        <div id="bar-cpu-watts" class="h-full bg-cyan-400 transition-all duration-150" style="width: 15%"></div>
+        <div id="bar-headroom-watts" class="h-full bg-amber-400 transition-all duration-150" style="width: 20%"></div>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-300 tabular-nums">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          GPUs <span id="legend-gpu" class="text-zinc-400">0W</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-cyan-400"></span>
+          Host CPU <span id="legend-cpu" class="text-zinc-400">0W</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+          Headroom <span id="legend-headroom" class="text-zinc-400">0W</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3 min-w-0">
+    <p>
+      Workstation PSU sizing multiplies continuous DC load by the transient excursion margin, while wall electricity billing divides DC consumption by PSU efficiency (92% default 80+ Platinum):
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+      <div>Continuous_Peak_W = (GPU_TDP &times; GPU_Count) + CPU_System_Base_W</div>
+      <div class="mt-1">Sized_PSU_W = Continuous_Peak_W &times; (1 + Headroom_Pct / 100)</div>
+      <div class="mt-1">Daily_Wall_kWh = ((Continuous_Peak_W &times; Peak_Hours + Idle_W &times; Idle_Hours) / 1000) / PSU_Efficiency</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      Idle hours are automatically bounded to <code>24 - Peak_Hours</code> so total daily hours never exceed 24. Monthly cost uses 30 days and annual cost uses 365 days.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    gpuCount: 2,
+    cpuWatts: pricingData.defaults.cpuSystemWatts,
+    headroom: pricingData.defaults.psuHeadroomPct,
+    peakHours: 6,
+    idleHours: 18,
+    kwh: pricingData.defaults.electricityKwhUSD,
+    custom: false,
+    cTdp: defaultGpu.tdpWatts,
+    cIdle: 95,
+    cEff: 92,
+  };
+
+  const els = {
+    gpu: document.getElementById('psu-gpu') as HTMLSelectElement,
+    gpuCount: document.getElementById('psu-gpu-count') as HTMLInputElement,
+    cpuWatts: document.getElementById('psu-cpu-watts') as HTMLInputElement,
+    headroom: document.getElementById('psu-headroom') as HTMLInputElement,
+    headroomBadge: document.getElementById('psu-headroom-badge') as HTMLElement,
+    peakHours: document.getElementById('psu-peak-hours') as HTMLInputElement,
+    idleHours: document.getElementById('psu-idle-hours') as HTMLInputElement,
+    kwh: document.getElementById('psu-kwh') as HTMLInputElement,
+    customToggle: document.getElementById('psu-custom-toggle') as HTMLInputElement,
+    customPanel: document.getElementById('psu-custom-panel') as HTMLElement,
+    cTdp: document.getElementById('psu-custom-tdp') as HTMLInputElement,
+    cIdle: document.getElementById('psu-custom-idle') as HTMLInputElement,
+    cEff: document.getElementById('psu-custom-eff') as HTMLInputElement,
+    resPsuTier: document.getElementById('res-psu-tier') as HTMLElement,
+    resCircuitPill: document.getElementById('res-circuit-pill') as HTMLElement,
+    resReqWatts: document.getElementById('res-req-watts') as HTMLElement,
+    resPeakWatts: document.getElementById('res-peak-watts') as HTMLElement,
+    resMonthlyKwh: document.getElementById('res-monthly-kwh') as HTMLElement,
+    resMonthlyBill: document.getElementById('res-monthly-bill') as HTMLElement,
+    resAnnualBill: document.getElementById('res-annual-bill') as HTMLElement,
+    resAnnualKwh: document.getElementById('res-annual-kwh') as HTMLElement,
+    barGpu: document.getElementById('bar-gpu-watts') as HTMLElement,
+    barCpu: document.getElementById('bar-cpu-watts') as HTMLElement,
+    barHeadroom: document.getElementById('bar-headroom-watts') as HTMLElement,
+    legendGpu: document.getElementById('legend-gpu') as HTMLElement,
+    legendCpu: document.getElementById('legend-cpu') as HTMLElement,
+    legendHeadroom: document.getElementById('legend-headroom') as HTMLElement,
+  };
+
+  function getPsuTierLabel(watts: number): string {
+    if (watts <= 650) return '650W ATX 3.1';
+    if (watts <= 850) return '850W ATX 3.1';
+    if (watts <= 1000) return '1000W ATX 3.1';
+    if (watts <= 1200) return '1200W ATX 3.1';
+    if (watts <= 1600) return '1600W ATX 3.1';
+    if (watts <= 2200) return '2000W Workstation';
+    return 'Dual PSU (2x 1600W)';
+  }
+
+  function getState() {
+    const peakHours = clampRange(els.peakHours.value, 0, 24, 6);
+    const idleHours = clampRange(els.idleHours.value, 0, Math.max(0, 24 - peakHours), 18);
+    return {
+      gpu: els.gpu.value,
+      gpuCount: clampRange(els.gpuCount.value, 1, 4, 2),
+      cpuWatts: clampRange(els.cpuWatts.value, 20, 1000, pricingData.defaults.cpuSystemWatts),
+      headroom: clampRange(els.headroom.value, 0, 60, pricingData.defaults.psuHeadroomPct),
+      peakHours,
+      idleHours,
+      kwh: clampRange(els.kwh.value, 0, 2, pricingData.defaults.electricityKwhUSD),
+      custom: els.customToggle.checked,
+      cTdp: clampRange(els.cTdp.value, 25, 2000, defaultGpu.tdpWatts),
+      cIdle: clampRange(els.cIdle.value, 5, 500, 95),
+      cEff: clampRange(els.cEff.value, 70, 98, 92),
+    };
+  }
+
+  function syncCustomFromPreset() {
+    if (els.customToggle.checked) return;
+    const gpuObj = pricingData.gpus.find((g) => g.id === els.gpu.value) ?? defaultGpu;
+    const count = clampRange(els.gpuCount.value, 1, 4, 2);
+    els.cTdp.value = String(gpuObj.tdpWatts);
+    els.cIdle.value = String(Math.round(50 + count * 22));
+  }
+
+  function recalculate(persistUrl = false) {
+    const state = getState();
+    els.customPanel.classList.toggle('hidden', !state.custom);
+
+    const gpuObj = pricingData.gpus.find((g) => g.id === state.gpu) ?? defaultGpu;
+    const gpuTdp = state.custom ? state.cTdp : gpuObj.tdpWatts;
+    const idleSystemWatts = state.custom ? state.cIdle : 50 + state.gpuCount * 22;
+    const psuEfficiency = (state.custom ? state.cEff : 92) / 100;
+
+    const totalGpuWatts = gpuTdp * state.gpuCount;
+    const continuousPeakWatts = totalGpuWatts + state.cpuWatts;
+    const headroomWatts = continuousPeakWatts * (state.headroom / 100);
+    const sizedPsuWatts = continuousPeakWatts + headroomWatts;
+    const wallPeakWatts = safeDiv(continuousPeakWatts, psuEfficiency, continuousPeakWatts);
+
+    const dailyDcKwh =
+      (continuousPeakWatts * state.peakHours + idleSystemWatts * state.idleHours) / 1000;
+    const dailyWallKwh = safeDiv(dailyDcKwh, psuEfficiency, dailyDcKwh);
+    const monthlyKwh = dailyWallKwh * 30;
+    const annualKwh = dailyWallKwh * 365;
+    const monthlyBill = monthlyKwh * state.kwh;
+    const annualBill = annualKwh * state.kwh;
+
+    els.headroomBadge.textContent = formatPercent(state.headroom, 0);
+    els.resPsuTier.textContent = getPsuTierLabel(sizedPsuWatts);
+    els.resReqWatts.textContent = `${formatNumber(sizedPsuWatts, 0)}W sized`;
+    els.resPeakWatts.textContent = `${formatNumber(continuousPeakWatts, 0)} W`;
+    els.resMonthlyKwh.textContent = `${formatNumber(monthlyKwh, 0)} kWh`;
+    els.resMonthlyBill.textContent = formatCurrency(monthlyBill);
+    els.resAnnualBill.textContent = formatCurrency(annualBill);
+    els.resAnnualKwh.textContent = `${formatNumber(annualKwh, 0)} kWh/yr`;
+
+    if (wallPeakWatts <= 1440) {
+      els.resCircuitPill.textContent = '15A 120V Safe';
+      els.resCircuitPill.className =
+        'inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 tabular-nums';
+    } else if (wallPeakWatts <= 1920) {
+      els.resCircuitPill.textContent = '20A / 240V Req.';
+      els.resCircuitPill.className =
+        'inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 tabular-nums';
+    } else {
+      els.resCircuitPill.textContent = 'Dedicated 240V Req.';
+      els.resCircuitPill.className =
+        'inline-flex items-center rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300 tabular-nums';
+    }
+
+    const gpuPct = safeDiv(totalGpuWatts, sizedPsuWatts, 0) * 100;
+    const cpuPct = safeDiv(state.cpuWatts, sizedPsuWatts, 0) * 100;
+    const headroomPct = Math.max(0, 100 - gpuPct - cpuPct);
+
+    els.barGpu.style.width = `${gpuPct.toFixed(2)}%`;
+    els.barCpu.style.width = `${cpuPct.toFixed(2)}%`;
+    els.barHeadroom.style.width = `${headroomPct.toFixed(2)}%`;
+
+    els.legendGpu.textContent = `${formatNumber(totalGpuWatts, 0)}W`;
+    els.legendCpu.textContent = `${formatNumber(state.cpuWatts, 0)}W`;
+    els.legendHeadroom.textContent = `${formatNumber(headroomWatts, 0)}W`;
+
+    if (persistUrl) {
+      writeQueryState(state);
+    }
+  }
+
+  function applyQueryState() {
+    const restored = readQueryState(DEFAULTS);
+    if (pricingData.gpus.some((g) => g.id === restored.gpu)) {
+      els.gpu.value = restored.gpu;
+    }
+    els.gpuCount.value = String(clampRange(restored.gpuCount, 1, 4, 2));
+    els.cpuWatts.value = String(
+      clampRange(restored.cpuWatts, 20, 1000, pricingData.defaults.cpuSystemWatts)
+    );
+    els.headroom.value = String(
+      clampRange(restored.headroom, 0, 60, pricingData.defaults.psuHeadroomPct)
+    );
+    const pHours = clampRange(restored.peakHours, 0, 24, 6);
+    els.peakHours.value = String(pHours);
+    els.idleHours.value = String(clampRange(restored.idleHours, 0, 24 - pHours, 18));
+    els.kwh.value = String(clampRange(restored.kwh, 0, 2, pricingData.defaults.electricityKwhUSD));
+    els.customToggle.checked = Boolean(restored.custom);
+    els.cTdp.value = String(clampRange(restored.cTdp, 25, 2000, defaultGpu.tdpWatts));
+    els.cIdle.value = String(clampRange(restored.cIdle, 5, 500, 95));
+    els.cEff.value = String(clampRange(restored.cEff, 70, 98, 92));
+    syncCustomFromPreset();
+  }
+
+  const controls = [
+    els.gpu,
+    els.gpuCount,
+    els.cpuWatts,
+    els.headroom,
+    els.peakHours,
+    els.idleHours,
+    els.kwh,
+    els.customToggle,
+    els.cTdp,
+    els.cIdle,
+    els.cEff,
+  ];
+
+  controls.forEach((el) => {
+    const handler = () => {
+      if (el === els.peakHours) {
+        const p = clampRange(els.peakHours.value, 0, 24, 6);
+        const currentIdle = clampRange(els.idleHours.value, 0, 24, 18);
+        if (p + currentIdle > 24) {
+          els.idleHours.value = String(Math.max(0, 24 - p));
+        }
+      }
+      if (el === els.gpu || el === els.gpuCount || el === els.customToggle) {
+        syncCustomFromPreset();
+      }
+      recalculate(true);
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  applyQueryState();
+  recalculate(false);
+  bindShareButton(() => getState());
+</script>

@@ -1,0 +1,539 @@
+---
+import CalculatorLayout from '../../layouts/CalculatorLayout.astro';
+import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why are local LLM decode speeds bound by memory bandwidth instead of TFLOPS?',
+    answer:
+      'Autoregressive token generation at batch size 1 requires streaming every active parameter from GPU VRAM into compute units just to produce a single token. Compute cores sit mostly idle waiting on HBM/GDDR memory bandwidth.',
+  },
+  {
+    question: 'Why do MoE models generate tokens much faster than dense models of the same size?',
+    answer:
+      'A 235B Mixture-of-Experts model such as Qwen3 235B-A22B only reads roughly 22B active parameters per generated token. Decode throughput tracks active parameter bytes rather than total parameters resident in memory.',
+  },
+  {
+    question: 'How does a large context window reduce tokens per second?',
+    answer:
+      'For every generated token, the attention kernel must read the entire historical KV cache from VRAM alongside the active weights. At 32K–64K context on smaller dense models, KV cache traffic can cut decode speed by 25%–50%.',
+  },
+  {
+    question: 'Why does adding a second GPU not double tokens per second?',
+    answer:
+      'Tensor-parallel or pipeline-parallel splitting across PCIe or NVLink introduces cross-GPU synchronization latency on every transformer layer. Dual consumer PCIe cards typically achieve 80%–90% scaling efficiency on decode.',
+  },
+];
+
+const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+const defaultModel = pricingData.localModelPresets[1] ?? pricingData.localModelPresets[0];
+const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+---
+
+<CalculatorLayout slug="local-llm-tokens-per-second" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-gpu">GPU / Unified Memory System</label>
+        <select id="tps-gpu" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.gpus.map((g) => (
+              <option value={g.id} selected={g.id === defaultGpu.id}>
+                {g.name} ({g.memoryBandwidthGBs} GB/s)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-gpu-count">GPU Count (1–4)</label>
+        <input
+          id="tps-gpu-count"
+          type="number"
+          min="1"
+          max="4"
+          step="1"
+          value="1"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-model">Model Preset (Dense &amp; MoE)</label>
+        <select id="tps-model" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.localModelPresets.map((m) => (
+              <option value={m.id} selected={m.id === defaultModel.id}>
+                {m.name} ({m.activeParamsB}B active)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-quant">Quantization</label>
+        <select id="tps-quant" class="w-full px-3 py-2 text-sm">
+          {
+            pricingData.quantizations.map((q) => (
+              <option value={q.id} selected={q.id === defaultQuant.id}>
+                {q.name} ({q.bytesPerParam} B/param)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-backend">Inference Engine Efficiency</label>
+        <select id="tps-backend" class="w-full px-3 py-2 text-sm">
+          <option value="75" selected>llama.cpp / Ollama (~75% BW eff.)</option>
+          <option value="82">vLLM / TensorRT-LLM (~82% BW eff.)</option>
+          <option value="78">Apple MLX (~78% BW eff.)</option>
+          <option value="85">ExLlamaV2 (~85% BW eff.)</option>
+        </select>
+      </div>
+
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="tps-context">Active Context Length</label>
+          <span id="tps-context-badge" class="text-xs font-mono text-cyan-400 tabular-nums">4,096</span>
+        </div>
+        <input
+          id="tps-context"
+          type="number"
+          min="512"
+          max="131072"
+          step="512"
+          value="4096"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="calc-label !mb-0" for="tps-context-penalty">Context &amp; Attention Penalty (%)</label>
+          <span id="tps-penalty-badge" class="text-xs font-mono text-amber-300 tabular-nums">10.0%</span>
+        </div>
+        <input
+          id="tps-context-penalty"
+          type="range"
+          min="0"
+          max="60"
+          step="1"
+          value="10"
+        />
+      </div>
+
+      <div class="min-w-0">
+        <label class="calc-label" for="tps-multi-scaling">Multi-GPU Interconnect Scaling (%)</label>
+        <input
+          id="tps-multi-scaling"
+          type="number"
+          min="40"
+          max="100"
+          step="1"
+          value="85"
+          class="w-full px-3 py-2 text-sm"
+        />
+      </div>
+    </div>
+
+    <!-- Custom Hardware Specs Toggle -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="flex items-center justify-between gap-3 cursor-pointer">
+        <span class="text-xs font-medium text-zinc-200">
+          Custom Hardware Specs &amp; Efficiency Override
+        </span>
+        <input
+          id="tps-custom-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+
+      <div id="tps-custom-panel" class="hidden mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+        <div class="min-w-0">
+          <label class="calc-label" for="tps-custom-bw">Bandwidth / GPU (GB/s)</label>
+          <input
+            id="tps-custom-bw"
+            type="number"
+            min="50"
+            max="20000"
+            step="10"
+            value={defaultGpu.memoryBandwidthGBs}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="tps-custom-active">Active Params (B)</label>
+          <input
+            id="tps-custom-active"
+            type="number"
+            min="0.5"
+            max="1000"
+            step="0.1"
+            value={defaultModel.activeParamsB}
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div class="min-w-0">
+          <label class="calc-label" for="tps-custom-eff">Backend Eff. (%)</label>
+          <input
+            id="tps-custom-eff"
+            type="number"
+            min="10"
+            max="98"
+            step="1"
+            value="75"
+            class="w-full px-3 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results (<= 430px) -->
+  <div slot="results" class="space-y-2.5 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          Estimated Decode Speed
+        </span>
+        <span
+          id="res-speed-tier"
+          class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          Real-Time Reading
+        </span>
+      </div>
+      <div class="mt-1 flex items-baseline justify-between gap-2">
+        <span id="res-tps" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-300 tabular-nums">
+          0.0 tok/s
+        </span>
+        <span id="res-active-tag" class="text-xs font-mono text-zinc-300 tabular-nums">
+          8.0B active
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Inter-Token Latency</div>
+        <div id="res-ms-tok" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0.0 ms/tok
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">500-Token Response</div>
+        <div id="res-500-time" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums truncate">
+          0s
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Active Read / Token</div>
+        <div id="res-read-gb" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0.00 GB
+        </div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Effective Bandwidth</div>
+        <div id="res-eff-bw" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums truncate">
+          0 GB/s
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Peak Memory Bandwidth Utilization</span>
+        <span id="res-bw-util-pct" class="font-mono tabular-nums text-emerald-300">0.0%</span>
+      </div>
+      <div class="h-3 w-full overflow-hidden rounded-full bg-zinc-800 flex">
+        <div id="bar-useful-bw" class="h-full bg-emerald-500 transition-all duration-150" style="width: 65%"></div>
+        <div id="bar-kv-loss" class="h-full bg-amber-400 transition-all duration-150" style="width: 10%"></div>
+        <div id="bar-kernel-loss" class="h-full bg-zinc-600 transition-all duration-150" style="width: 25%"></div>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-300 tabular-nums">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          Weights <span id="legend-useful" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+          Context KV <span id="legend-kv" class="text-zinc-400">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-zinc-600"></span>
+          Kernel/Bus Loss <span id="legend-loss" class="text-zinc-400">0%</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div slot="formula" class="space-y-3 min-w-0">
+    <p>
+      Batch-1 autoregressive token generation is memory-bandwidth bound. For Mixture-of-Experts (MoE) architectures, throughput depends on active parameters rather than total parameters:
+    </p>
+    <div class="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+      <div>Active_Weights_GB = Active_Params_B &times; Bytes_Per_Param</div>
+      <div class="mt-1">Effective_BW = Peak_BW_GBs &times; GPU_Count &times; MultiGPU_Scaling &times; Backend_Eff &times; (1 - Context_Penalty)</div>
+      <div class="mt-1">Tokens_Per_Sec = Effective_BW / Active_Weights_GB</div>
+    </div>
+    <p class="text-xs text-zinc-400">
+      Inter-token latency equals <code>1000 / Tokens_Per_Sec</code> ms, and 500-token response duration equals <code>500 / Tokens_Per_Sec</code> seconds. All division operations are guarded against zero denominators.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script>
+  import pricingData from '../../data/models-pricing.json';
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatNumber,
+    formatPercent,
+    formatDuration,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  const defaultGpu = pricingData.gpus[1] ?? pricingData.gpus[0];
+  const defaultModel = pricingData.localModelPresets[1] ?? pricingData.localModelPresets[0];
+  const defaultQuant = pricingData.quantizations[3] ?? pricingData.quantizations[0];
+
+  const DEFAULTS = {
+    gpu: defaultGpu.id,
+    gpuCount: 1,
+    model: defaultModel.id,
+    quant: defaultQuant.id,
+    backend: '75',
+    context: 4096,
+    penalty: 10,
+    scaling: 85,
+    custom: false,
+    cBw: defaultGpu.memoryBandwidthGBs,
+    cActive: defaultModel.activeParamsB,
+    cEff: 75,
+  };
+
+  const els = {
+    gpu: document.getElementById('tps-gpu') as HTMLSelectElement,
+    gpuCount: document.getElementById('tps-gpu-count') as HTMLInputElement,
+    model: document.getElementById('tps-model') as HTMLSelectElement,
+    quant: document.getElementById('tps-quant') as HTMLSelectElement,
+    backend: document.getElementById('tps-backend') as HTMLSelectElement,
+    context: document.getElementById('tps-context') as HTMLInputElement,
+    contextBadge: document.getElementById('tps-context-badge') as HTMLElement,
+    penalty: document.getElementById('tps-context-penalty') as HTMLInputElement,
+    penaltyBadge: document.getElementById('tps-penalty-badge') as HTMLElement,
+    scaling: document.getElementById('tps-multi-scaling') as HTMLInputElement,
+    customToggle: document.getElementById('tps-custom-toggle') as HTMLInputElement,
+    customPanel: document.getElementById('tps-custom-panel') as HTMLElement,
+    cBw: document.getElementById('tps-custom-bw') as HTMLInputElement,
+    cActive: document.getElementById('tps-custom-active') as HTMLInputElement,
+    cEff: document.getElementById('tps-custom-eff') as HTMLInputElement,
+    resTps: document.getElementById('res-tps') as HTMLElement,
+    resTier: document.getElementById('res-speed-tier') as HTMLElement,
+    resActiveTag: document.getElementById('res-active-tag') as HTMLElement,
+    resMsTok: document.getElementById('res-ms-tok') as HTMLElement,
+    res500Time: document.getElementById('res-500-time') as HTMLElement,
+    resReadGb: document.getElementById('res-read-gb') as HTMLElement,
+    resEffBw: document.getElementById('res-eff-bw') as HTMLElement,
+    resBwUtilPct: document.getElementById('res-bw-util-pct') as HTMLElement,
+    barUseful: document.getElementById('bar-useful-bw') as HTMLElement,
+    barKv: document.getElementById('bar-kv-loss') as HTMLElement,
+    barLoss: document.getElementById('bar-kernel-loss') as HTMLElement,
+    legendUseful: document.getElementById('legend-useful') as HTMLElement,
+    legendKv: document.getElementById('legend-kv') as HTMLElement,
+    legendLoss: document.getElementById('legend-loss') as HTMLElement,
+  };
+
+  function getState() {
+    return {
+      gpu: els.gpu.value,
+      gpuCount: clampRange(els.gpuCount.value, 1, 4, 1),
+      model: els.model.value,
+      quant: els.quant.value,
+      backend: els.backend.value,
+      context: clampRange(els.context.value, 512, 131072, 4096),
+      penalty: clampRange(els.penalty.value, 0, 60, 10),
+      scaling: clampRange(els.scaling.value, 40, 100, 85),
+      custom: els.customToggle.checked,
+      cBw: clampRange(els.cBw.value, 50, 20000, defaultGpu.memoryBandwidthGBs),
+      cActive: clampRange(els.cActive.value, 0.5, 1000, defaultModel.activeParamsB),
+      cEff: clampRange(els.cEff.value, 10, 98, 75),
+    };
+  }
+
+  function syncCustomFromPresets() {
+    if (els.customToggle.checked) return;
+    const gpuObj = pricingData.gpus.find((g) => g.id === els.gpu.value) ?? defaultGpu;
+    const modelObj =
+      pricingData.localModelPresets.find((m) => m.id === els.model.value) ?? defaultModel;
+    els.cBw.value = String(gpuObj.memoryBandwidthGBs);
+    els.cActive.value = String(modelObj.activeParamsB);
+    els.cEff.value = els.backend.value;
+  }
+
+  function updatePenaltyFromContext() {
+    const ctx = clampRange(els.context.value, 512, 131072, 4096);
+    const modelObj =
+      pricingData.localModelPresets.find((m) => m.id === els.model.value) ?? defaultModel;
+    const quantObj =
+      pricingData.quantizations.find((q) => q.id === els.quant.value) ?? defaultQuant;
+    const activeWeightsGB = Math.max(0.5, modelObj.activeParamsB * quantObj.bytesPerParam);
+    const kvTrafficGB =
+      (2 * modelObj.numLayers * modelObj.kvHeads * modelObj.headDim * 2 * ctx) / 1e9;
+    const autoPenalty = clampRange(
+      Math.round(safeDiv(kvTrafficGB, activeWeightsGB + kvTrafficGB, 0) * 100),
+      1,
+      60,
+      10
+    );
+    els.penalty.value = String(autoPenalty);
+  }
+
+  function recalculate(persistUrl = false) {
+    const state = getState();
+    els.customPanel.classList.toggle('hidden', !state.custom);
+
+    const gpuObj = pricingData.gpus.find((g) => g.id === state.gpu) ?? defaultGpu;
+    const modelObj =
+      pricingData.localModelPresets.find((m) => m.id === state.model) ?? defaultModel;
+    const quantObj =
+      pricingData.quantizations.find((q) => q.id === state.quant) ?? defaultQuant;
+
+    const perGpuBw = state.custom ? state.cBw : gpuObj.memoryBandwidthGBs;
+    const activeParamsB = state.custom ? state.cActive : modelObj.activeParamsB;
+    const backendEffPct = state.custom
+      ? state.cEff
+      : clampRange(Number(state.backend), 10, 98, 75);
+
+    const multiGpuFactor = state.gpuCount === 1 ? 1 : state.scaling / 100;
+    const rawClusterBw = perGpuBw * state.gpuCount * multiGpuFactor;
+    const afterBackendBw = rawClusterBw * (backendEffPct / 100);
+    const contextFactor = 1 - state.penalty / 100;
+    const effectiveBw = afterBackendBw * contextFactor;
+
+    const activeWeightsGB = clampNonNeg(activeParamsB * quantObj.bytesPerParam, 0.1);
+    const tokPerSec = safeDiv(effectiveBw, activeWeightsGB, 0);
+    const msPerTok = safeDiv(1000, tokPerSec, 0);
+    const secFor500 = safeDiv(500, tokPerSec, 0);
+
+    els.contextBadge.textContent = formatNumber(state.context, 0);
+    els.penaltyBadge.textContent = formatPercent(state.penalty, 0);
+
+    els.resTps.textContent = `${formatNumber(tokPerSec, 1)} tok/s`;
+    els.resActiveTag.textContent = `${formatNumber(activeParamsB, 1)}B active`;
+    els.resMsTok.textContent = `${formatNumber(msPerTok, 1)} ms/tok`;
+    els.res500Time.textContent = formatDuration(secFor500);
+    els.resReadGb.textContent = `${formatNumber(activeWeightsGB, 2)} GB`;
+    els.resEffBw.textContent = `${formatNumber(effectiveBw, 0)} GB/s`;
+
+    if (tokPerSec >= 40) {
+      els.resTier.textContent = 'Fast Interactive';
+      els.resTier.className =
+        'inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300';
+    } else if (tokPerSec >= 12) {
+      els.resTier.textContent = 'Readable Speed';
+      els.resTier.className =
+        'inline-flex items-center rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-300';
+    } else {
+      els.resTier.textContent = 'Slow / Batch';
+      els.resTier.className =
+        'inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+    }
+
+    const theoreticalBw = Math.max(1, perGpuBw * state.gpuCount);
+    const usefulPct = clampRange(safeDiv(effectiveBw, theoreticalBw, 0) * 100, 0, 100, 0);
+    const kvLossPct = clampRange(
+      safeDiv(afterBackendBw - effectiveBw, theoreticalBw, 0) * 100,
+      0,
+      100 - usefulPct,
+      0
+    );
+    const kernelLossPct = Math.max(0, 100 - usefulPct - kvLossPct);
+
+    els.resBwUtilPct.textContent = formatPercent(usefulPct, 1);
+    els.barUseful.style.width = `${usefulPct.toFixed(2)}%`;
+    els.barKv.style.width = `${kvLossPct.toFixed(2)}%`;
+    els.barLoss.style.width = `${kernelLossPct.toFixed(2)}%`;
+
+    els.legendUseful.textContent = formatPercent(usefulPct, 0);
+    els.legendKv.textContent = formatPercent(kvLossPct, 0);
+    els.legendLoss.textContent = formatPercent(kernelLossPct, 0);
+
+    if (persistUrl) {
+      writeQueryState(state);
+    }
+  }
+
+  function applyQueryState() {
+    const restored = readQueryState(DEFAULTS);
+    if (pricingData.gpus.some((g) => g.id === restored.gpu)) {
+      els.gpu.value = restored.gpu;
+    }
+    els.gpuCount.value = String(clampRange(restored.gpuCount, 1, 4, 1));
+    if (pricingData.localModelPresets.some((m) => m.id === restored.model)) {
+      els.model.value = restored.model;
+    }
+    if (pricingData.quantizations.some((q) => q.id === restored.quant)) {
+      els.quant.value = restored.quant;
+    }
+    if (['75', '82', '78', '85'].includes(restored.backend)) {
+      els.backend.value = restored.backend;
+    }
+    els.context.value = String(clampRange(restored.context, 512, 131072, 4096));
+    els.penalty.value = String(clampRange(restored.penalty, 0, 60, 10));
+    els.scaling.value = String(clampRange(restored.scaling, 40, 100, 85));
+    els.customToggle.checked = Boolean(restored.custom);
+    els.cBw.value = String(clampRange(restored.cBw, 50, 20000, defaultGpu.memoryBandwidthGBs));
+    els.cActive.value = String(clampRange(restored.cActive, 0.5, 1000, defaultModel.activeParamsB));
+    els.cEff.value = String(clampRange(restored.cEff, 10, 98, 75));
+    syncCustomFromPresets();
+  }
+
+  const controls = [
+    els.gpu,
+    els.gpuCount,
+    els.model,
+    els.quant,
+    els.backend,
+    els.context,
+    els.penalty,
+    els.scaling,
+    els.customToggle,
+    els.cBw,
+    els.cActive,
+    els.cEff,
+  ];
+
+  controls.forEach((el) => {
+    const handler = () => {
+      if (el === els.context || el === els.model || el === els.quant) {
+        updatePenaltyFromContext();
+      }
+      if (el === els.gpu || el === els.model || el === els.backend || el === els.customToggle) {
+        syncCustomFromPresets();
+      }
+      recalculate(true);
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  applyQueryState();
+  recalculate(false);
+  bindShareButton(() => getState());
+</script>

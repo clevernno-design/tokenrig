@@ -1,0 +1,36 @@
+# Dependencies & build output
+node_modules/
+dist/
+.astro/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+
+# Temporary swarm / agent / tool artifacts
+.antigravity/*
+!.antigravity/rules.md
+.swarm/
+tmp/
+.tmp/
+*.tmp
+*.bak
+*.orig
+*.swp
+.cache/
+coverage/
+.wrangler/
+.vercel/
+.netlify/
+.vscode/
+.idea/

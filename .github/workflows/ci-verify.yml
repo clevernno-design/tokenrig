@@ -1,0 +1,45 @@
+name: CI Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # warn = annotate example.com affiliate placeholders; fail = block; off = skip.
+  # Phase 4: flip to "fail" once real affiliate URLs are in src/data/affiliates.json.
+  AFFILIATE_PLACEHOLDER_POLICY: warn
+  MIN_TOOL_PAGES: "20"
+
+jobs:
+  verify:
+    name: Build & verify static output
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (lockfile)
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Required artifacts exist
+        run: |
+          missing=0
+          for f in dist/index.html dist/sitemap-index.xml dist/robots.txt dist/_headers; do
+            if [ -f "$f" ]; then echo "OK $f"; else echo "::error::Missing required build artifact $f"; missing=1; fi
+          done
+          exit $missing
+      - name: Scan dist for NaN/Infinity leaks + affiliate placeholders
+        run: node scripts/verify-dist.mjs

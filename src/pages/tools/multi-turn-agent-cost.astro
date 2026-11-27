@@ -1,0 +1,530 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  tier: m.tier,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+  cachedInputPer1M: m.cachedInputPer1M,
+  cacheWritePer1M: m.cacheWritePer1M,
+  contextWindow: m.contextWindow,
+}));
+
+const defaultModelId = 'claude-sonnet-4-5';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why does multi-turn AI agent cost grow quadratically instead of linearly?',
+    answer:
+      'LLM APIs are stateless, so every new turn must resend the system prompt, initial query, and all prior user, assistant, and tool-call messages. Across N turns, earlier tokens are re-billed roughly N(N-1)/2 times, turning linear step counts into quadratic token totals.',
+  },
+  {
+    question: 'How does prompt caching reduce multi-turn agent bills?',
+    answer:
+      'Prompt caching lets the provider reuse key-value state for the static system prompt and the growing conversation prefix from previous turns at cached read rates (up to 75% to 90% cheaper than standard input), charging write/full input only on the newly appended delta.',
+  },
+  {
+    question: 'Why do tool-call results inflate agent costs so rapidly?',
+    answer:
+      'Raw JSON payloads, web scrapes, and SQL or file outputs returned by tool calls are appended into the message history. A single 2,000-token tool output on turn 2 gets replayed across every remaining turn unless summarized or pruned.',
+  },
+  {
+    question: 'How can I cap runaway multi-turn agent spend in production?',
+    answer:
+      'Set strict max-turn limits, trim or summarize older tool stdout payloads before appending to history, enable prefix prompt caching on static tool schemas, and route planning or summarization steps to a lower-cost fast model.',
+  },
+];
+---
+
+<CalculatorLayout slug="multi-turn-agent-cost" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Model Selection & Custom Rate Toggle -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0 sm:col-span-2">
+        <label for="model-select" class="calc-label">LLM Model</label>
+        <select id="model-select" class="w-full px-3 py-2 text-sm">
+          {
+            models.map((m) => (
+              <option value={m.id} selected={m.id === defaultModelId}>
+                {m.name} ({m.provider}) — ${m.inputPer1M.toFixed(2)} in / ${m.outputPer1M.toFixed(2)} out
+              </option>
+            ))
+          }
+        </select>
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate Override ($ / 1M tokens)</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Input $/1M</label>
+          <input id="custom-input-rate" type="number" min="0" step="0.01" value="3.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Output $/1M</label>
+          <input id="custom-output-rate" type="number" min="0" step="0.01" value="15.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-cached-rate" class="calc-label">Cached Read $/1M</label>
+          <input id="custom-cached-rate" type="number" min="0" step="0.001" value="0.30" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Turns Slider + Daily Runs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="turns-input" class="text-xs font-medium text-zinc-400">Agent Turns per Run (N)</label>
+          <span id="turns-badge" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">8 turns</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <input id="turns-slider" type="range" min="1" max="40" step="1" value="8" class="flex-1 min-w-0" />
+          <input id="turns-input" type="number" min="1" max="100" step="1" value="8" class="w-20 px-2.5 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="daily-runs" class="calc-label">Daily Agent Runs</label>
+        <input id="daily-runs" type="number" min="0" step="10" value="500" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Token Geometry Inputs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="system-tokens" class="calc-label">System Prompt + Tool Schemas (tokens)</label>
+        <input id="system-tokens" type="number" min="0" step="100" value="2500" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="initial-user-tokens" class="calc-label">Initial User Query (tokens)</label>
+        <input id="initial-user-tokens" type="number" min="0" step="50" value="400" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="user-turn-tokens" class="calc-label">New User / Env Tokens per Turn</label>
+        <input id="user-turn-tokens" type="number" min="0" step="50" value="350" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="tool-overhead-tokens" class="calc-label">Tool-Call Output Overhead / Turn</label>
+        <input id="tool-overhead-tokens" type="number" min="0" step="50" value="1200" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Assistant Output Tokens / Turn</label>
+        <input id="output-tokens" type="number" min="0" step="50" value="450" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0 flex items-end">
+        <label class="w-full flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 cursor-pointer select-none">
+          <span class="text-xs font-medium text-zinc-200">Enable Prefix Prompt Caching</span>
+          <input
+            id="enable-caching"
+            type="checkbox"
+            class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+          />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <!-- Primary KPI Banner -->
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Monthly Agent Spend (30d)</span>
+        <span id="res-cache-pill" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-cyan-300">
+          Uncached
+        </span>
+      </div>
+      <div id="res-monthly-cost" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        $0.00
+      </div>
+      <p id="res-monthly-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        $0.00 per run across 0 monthly runs
+      </p>
+    </div>
+
+    <!-- 2x2 Compact KPI Grid -->
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Cost per Run</div>
+        <div id="res-cost-run" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Cumulative Tokens / Run</div>
+        <div id="res-tokens-run" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">0</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Context Replay Multiplier</div>
+        <div id="res-multiplier" class="mt-0.5 text-base font-semibold text-amber-300 tabular-nums">1.0x</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div id="res-savings-label" class="text-[11px] text-zinc-400 truncate">Caching Impact</div>
+        <div id="res-savings-val" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums">$0.00/mo</div>
+      </div>
+    </div>
+
+    <!-- Stacked Cost Breakdown Bar + Legend -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Cost Breakdown per Run</span>
+        <span id="res-context-warning" class="font-mono text-zinc-400 tabular-nums">Max turn: 0 tok</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-context" class="bg-emerald-400 transition-all duration-200" style="width: 34%"></div>
+        <div id="bar-tool" class="bg-amber-400 transition-all duration-200" style="width: 33%"></div>
+        <div id="bar-output" class="bg-cyan-400 transition-all duration-200" style="width: 33%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Context <strong id="leg-context" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Tools <strong id="leg-tool" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Output <strong id="leg-output" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      In a stateless multi-turn agent loop of <strong>N</strong> turns, let <code>S</code> be static system and tool schema tokens,
+      <code>U₀</code> the initial user prompt, <code>ΔU</code> new user/environment tokens per turn, <code>T_tool</code> tool output payload tokens appended per turn,
+      and <code>O</code> assistant output tokens per turn.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      Total_Input_Tokens = N·(S + U₀) + [N·(N − 1) / 2] · (O + T_tool + ΔU)
+    </div>
+    <p>
+      The cumulative tool-payload replay term <code>[N·(N − 1) / 2] · T_tool</code> is isolated so you can see exactly how much of your input bill is caused by re-sending prior tool outputs.
+      When <strong>Prefix Prompt Caching</strong> is enabled, turn 1 writes the static schema at the provider's cache-write rate and each subsequent turn <code>t ≥ 2</code> reads the prior prefix <code>I_(t−1)</code> at <code>cachedInputPer1M</code> while paying write/input rates only on the new turn delta.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="agent-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatNumber,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+  } from '../../lib/math';
+
+  interface LlmModel {
+    id: string;
+    name: string;
+    provider: string;
+    tier: string;
+    inputPer1M: number;
+    outputPer1M: number;
+    cachedInputPer1M: number;
+    cacheWritePer1M: number;
+    contextWindow: number;
+  }
+
+  const dataEl = document.getElementById('agent-models-data');
+  const models: LlmModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as LlmModel[]) : [];
+  const modelMap = new Map(models.map((m) => [m.id, m]));
+
+  const modelSelect = document.getElementById('model-select') as HTMLSelectElement | null;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel') as HTMLElement | null;
+  const customInEl = document.getElementById('custom-input-rate') as HTMLInputElement | null;
+  const customOutEl = document.getElementById('custom-output-rate') as HTMLInputElement | null;
+  const customCachedEl = document.getElementById('custom-cached-rate') as HTMLInputElement | null;
+
+  const turnsSlider = document.getElementById('turns-slider') as HTMLInputElement | null;
+  const turnsInput = document.getElementById('turns-input') as HTMLInputElement | null;
+  const turnsBadge = document.getElementById('turns-badge') as HTMLElement | null;
+  const dailyRunsEl = document.getElementById('daily-runs') as HTMLInputElement | null;
+  const systemTokensEl = document.getElementById('system-tokens') as HTMLInputElement | null;
+  const initialUserEl = document.getElementById('initial-user-tokens') as HTMLInputElement | null;
+  const userTurnEl = document.getElementById('user-turn-tokens') as HTMLInputElement | null;
+  const toolOverheadEl = document.getElementById('tool-overhead-tokens') as HTMLInputElement | null;
+  const outputTokensEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+  const cachingToggle = document.getElementById('enable-caching') as HTMLInputElement | null;
+
+  const resMonthlyCost = document.getElementById('res-monthly-cost');
+  const resMonthlySub = document.getElementById('res-monthly-sub');
+  const resCachePill = document.getElementById('res-cache-pill');
+  const resCostRun = document.getElementById('res-cost-run');
+  const resTokensRun = document.getElementById('res-tokens-run');
+  const resMultiplier = document.getElementById('res-multiplier');
+  const resSavingsLabel = document.getElementById('res-savings-label');
+  const resSavingsVal = document.getElementById('res-savings-val');
+  const resContextWarning = document.getElementById('res-context-warning');
+  const barContext = document.getElementById('bar-context') as HTMLElement | null;
+  const barTool = document.getElementById('bar-tool') as HTMLElement | null;
+  const barOutput = document.getElementById('bar-output') as HTMLElement | null;
+  const legContext = document.getElementById('leg-context');
+  const legTool = document.getElementById('leg-tool');
+  const legOutput = document.getElementById('leg-output');
+
+  const defaults = {
+    model: 'claude-sonnet-4-5',
+    custom: false,
+    cin: 3.0,
+    cout: 15.0,
+    ccache: 0.3,
+    turns: 8,
+    runs: 500,
+    sys: 2500,
+    init: 400,
+    uturn: 350,
+    tool: 1200,
+    out: 450,
+    cache: false,
+  };
+
+  function getSelectedModel(): LlmModel | undefined {
+    const id = modelSelect?.value || defaults.model;
+    return modelMap.get(id) ?? models[0];
+  }
+
+  function syncCustomInputsFromModel() {
+    const m = getSelectedModel();
+    if (!m || !customInEl || !customOutEl || !customCachedEl) return;
+    customInEl.value = String(m.inputPer1M);
+    customOutEl.value = String(m.outputPer1M);
+    customCachedEl.value = String(m.cachedInputPer1M);
+  }
+
+  function getState() {
+    return {
+      model: modelSelect?.value || defaults.model,
+      custom: Boolean(customToggle?.checked),
+      cin: clampNonNeg(customInEl?.value, defaults.cin),
+      cout: clampNonNeg(customOutEl?.value, defaults.cout),
+      ccache: clampNonNeg(customCachedEl?.value, defaults.ccache),
+      turns: clampRange(turnsInput?.value, 1, 100, defaults.turns),
+      runs: clampNonNeg(dailyRunsEl?.value, defaults.runs),
+      sys: clampNonNeg(systemTokensEl?.value, defaults.sys),
+      init: clampNonNeg(initialUserEl?.value, defaults.init),
+      uturn: clampNonNeg(userTurnEl?.value, defaults.uturn),
+      tool: clampNonNeg(toolOverheadEl?.value, defaults.tool),
+      out: clampNonNeg(outputTokensEl?.value, defaults.out),
+      cache: Boolean(cachingToggle?.checked),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    if (modelSelect && modelMap.has(s.model)) modelSelect.value = s.model;
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (customInEl) customInEl.value = String(s.cin);
+    if (customOutEl) customOutEl.value = String(s.cout);
+    if (customCachedEl) customCachedEl.value = String(s.ccache);
+    const clampedTurns = clampRange(s.turns, 1, 100, defaults.turns);
+    if (turnsInput) turnsInput.value = String(clampedTurns);
+    if (turnsSlider) turnsSlider.value = String(Math.min(40, clampedTurns));
+    if (dailyRunsEl) dailyRunsEl.value = String(s.runs);
+    if (systemTokensEl) systemTokensEl.value = String(s.sys);
+    if (initialUserEl) initialUserEl.value = String(s.init);
+    if (userTurnEl) userTurnEl.value = String(s.uturn);
+    if (toolOverheadEl) toolOverheadEl.value = String(s.tool);
+    if (outputTokensEl) outputTokensEl.value = String(s.out);
+    if (cachingToggle) cachingToggle.checked = s.cache;
+  }
+
+  function calculate() {
+    const s = getState();
+    const model = getSelectedModel();
+    const useCustom = s.custom;
+
+    const inputRate = useCustom ? s.cin : (model?.inputPer1M ?? 0);
+    const outputRate = useCustom ? s.cout : (model?.outputPer1M ?? 0);
+    const cachedRate = useCustom ? s.ccache : (model?.cachedInputPer1M ?? inputRate);
+    const writeRate = useCustom ? inputRate : (model?.cacheWritePer1M ?? inputRate);
+
+    if (customPanel) customPanel.classList.toggle('hidden', !useCustom);
+    if (turnsBadge) turnsBadge.textContent = `${s.turns} ${s.turns === 1 ? 'turn' : 'turns'}`;
+
+    const N = s.turns;
+    const growthPerTurn = s.out + s.tool + s.uturn;
+    const replayPairs = (N * (N - 1)) / 2;
+
+    const baseInputTokens = N * (s.sys + s.init);
+    const historyNonToolTokens = replayPairs * (s.out + s.uturn);
+    const toolReplayTokens = replayPairs * s.tool;
+    const totalInputTokens = baseInputTokens + historyNonToolTokens + toolReplayTokens;
+    const totalOutputTokens = N * s.out;
+    const totalTokensRun = totalInputTokens + totalOutputTokens;
+
+    const firstTurnInput = s.sys + s.init;
+    const finalTurnInput = firstTurnInput + (N - 1) * growthPerTurn;
+    const multiplier = safeDiv(totalInputTokens, firstTurnInput, N);
+
+    // Uncached cost per run
+    const uncachedInputCost = (totalInputTokens / 1_000_000) * inputRate;
+    const outputCost = (totalOutputTokens / 1_000_000) * outputRate;
+    const uncachedRunCost = uncachedInputCost + outputCost;
+
+    // Cached cost per run (prefix cache of prior turn I_(t-1))
+    const cachedPrefixTokens =
+      N <= 1
+        ? 0
+        : (N - 1) * firstTurnInput + (((N - 1) * (N - 2)) / 2) * growthPerTurn;
+    const writeTokens = N <= 1 ? 0 : firstTurnInput + Math.max(0, N - 2) * growthPerTurn;
+    const lastTurnFreshTokens = N <= 1 ? firstTurnInput : growthPerTurn;
+    const cachedRunInputCost =
+      (cachedPrefixTokens / 1_000_000) * cachedRate +
+      (writeTokens / 1_000_000) * writeRate +
+      (lastTurnFreshTokens / 1_000_000) * inputRate;
+    const cachedRunCost = cachedRunInputCost + outputCost;
+
+    const activeInputCost = s.cache ? cachedRunInputCost : uncachedInputCost;
+    const activeRunCost = activeInputCost + outputCost;
+
+    const monthlyRuns = s.runs * 30;
+    const monthlyCost = activeRunCost * monthlyRuns;
+    const uncachedMonthly = uncachedRunCost * monthlyRuns;
+    const cachedMonthly = cachedRunCost * monthlyRuns;
+    const cachingDelta = Math.max(0, uncachedMonthly - cachedMonthly);
+
+    // Breakdown shares
+    const toolShareOfInput = safeDiv(toolReplayTokens, totalInputTokens, 0);
+    const toolCost = activeInputCost * toolShareOfInput;
+    const contextCost = activeInputCost - toolCost;
+
+    const ctxPct = safeDiv(contextCost, activeRunCost, 0) * 100;
+    const toolPct = safeDiv(toolCost, activeRunCost, 0) * 100;
+    const outPct = safeDiv(outputCost, activeRunCost, 0) * 100;
+
+    if (resMonthlyCost) resMonthlyCost.textContent = formatCurrency(monthlyCost);
+    if (resMonthlySub) {
+      resMonthlySub.textContent = `${formatCurrency(activeRunCost)} per run · ${formatCompact(monthlyRuns)} runs/mo`;
+    }
+    if (resCachePill) {
+      resCachePill.textContent = s.cache ? 'Prefix Cache ON' : 'Uncached';
+      resCachePill.className = s.cache
+        ? 'rounded bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[11px] font-mono text-emerald-300'
+        : 'rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-cyan-300';
+    }
+    if (resCostRun) resCostRun.textContent = formatCurrency(activeRunCost);
+    if (resTokensRun) resTokensRun.textContent = formatCompact(totalTokensRun);
+    if (resMultiplier) resMultiplier.textContent = `${formatNumber(multiplier, 1)}x`;
+
+    if (resSavingsLabel && resSavingsVal) {
+      if (s.cache) {
+        resSavingsLabel.textContent = 'Caching Saved';
+        resSavingsVal.textContent = `${formatCurrency(cachingDelta)}/mo`;
+      } else {
+        resSavingsLabel.textContent = 'Potential Cache Save';
+        resSavingsVal.textContent = `${formatCurrency(cachingDelta)}/mo`;
+      }
+    }
+
+    if (resContextWarning) {
+      const limit = model?.contextWindow ?? 128000;
+      const exceeds = !useCustom && finalTurnInput > limit;
+      resContextWarning.textContent = exceeds
+        ? `Exceeds ${formatCompact(limit)} ctx!`
+        : `Max turn: ${formatCompact(finalTurnInput)} tok`;
+      resContextWarning.className = exceeds
+        ? 'font-mono text-rose-400 tabular-nums font-semibold'
+        : 'font-mono text-zinc-400 tabular-nums';
+    }
+
+    if (barContext) barContext.style.width = `${ctxPct.toFixed(2)}%`;
+    if (barTool) barTool.style.width = `${toolPct.toFixed(2)}%`;
+    if (barOutput) barOutput.style.width = `${outPct.toFixed(2)}%`;
+    if (legContext) legContext.textContent = formatPercent(ctxPct, 0);
+    if (legTool) legTool.textContent = formatPercent(toolPct, 0);
+    if (legOutput) legOutput.textContent = formatPercent(outPct, 0);
+  }
+
+  // Restore URL query state if present
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  if (!initialState.custom) {
+    syncCustomInputsFromModel();
+  }
+  calculate();
+
+  // Event bindings
+  modelSelect?.addEventListener('change', () => {
+    if (!customToggle?.checked) {
+      syncCustomInputsFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  customToggle?.addEventListener('change', () => {
+    if (customToggle.checked && customInEl && Number(customInEl.value) === defaults.cin && modelSelect?.value !== defaults.model) {
+      syncCustomInputsFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  turnsSlider?.addEventListener('input', () => {
+    if (turnsInput && turnsSlider) {
+      turnsInput.value = turnsSlider.value;
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  turnsInput?.addEventListener('input', () => {
+    if (turnsSlider && turnsInput) {
+      turnsSlider.value = String(clampRange(turnsInput.value, 1, 40, 8));
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  const allInputs = [
+    customInEl,
+    customOutEl,
+    customCachedEl,
+    dailyRunsEl,
+    systemTokensEl,
+    initialUserEl,
+    userTurnEl,
+    toolOverheadEl,
+    outputTokensEl,
+    cachingToggle,
+  ];
+
+  allInputs.forEach((el) => {
+    el?.addEventListener('input', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+    el?.addEventListener('change', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  bindShareButton(() => getState());
+</script>

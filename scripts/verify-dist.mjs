@@ -16,6 +16,23 @@ export function walk(dir) {
   });
 }
 
+export function getRegistrySlugs(root = ROOT) {
+  const regPath = path.join(root, 'src', 'data', 'calculators-registry.ts');
+  if (!fs.existsSync(regPath)) return [];
+  const raw = fs.readFileSync(regPath, 'utf8');
+  const startIdx = raw.indexOf('export const CALCULATORS');
+  const slice = startIdx >= 0 ? raw.slice(startIdx) : raw;
+  const endIdx = slice.indexOf('export function ');
+  const body = (endIdx >= 0 ? slice.slice(0, endIdx) : slice)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  const slugs = [];
+  for (const m of body.matchAll(/\bslug\s*:\s*['"]([a-z0-9-]+)['"]/g)) {
+    slugs.push(m[1]);
+  }
+  return slugs;
+}
+
 export function findPlaceholderUrls(root = ROOT, needle = 'example.com') {
   const file = path.join(root, 'src', 'data', 'affiliates.json');
   if (!fs.existsSync(file)) return { file, error: 'file missing', hits: [] };
@@ -32,7 +49,7 @@ export function findPlaceholderUrls(root = ROOT, needle = 'example.com') {
   return { file, error: null, hits };
 }
 
-export function verifyDist({ root = ROOT, minToolPages = 20 } = {}) {
+export function verifyDist({ root = ROOT, minToolPages } = {}) {
   const dist = path.join(root, 'dist');
   const errors = [], warnings = [], info = [];
   if (!fs.existsSync(dist)) { errors.push('dist/ not found - run `npm run build` first.'); return { errors, warnings, info }; }
@@ -40,12 +57,29 @@ export function verifyDist({ root = ROOT, minToolPages = 20 } = {}) {
     if (fs.existsSync(path.join(dist, f))) info.push(`OK dist/${f}`);
     else errors.push(`Missing required build artifact: dist/${f}`);
   }
+  const registrySlugs = getRegistrySlugs(root);
+  const overrideMin =
+    typeof minToolPages === 'number' && Number.isFinite(minToolPages) && minToolPages > 0
+      ? Math.floor(minToolPages)
+      : 0;
+  const effectiveMin = Math.max(20, registrySlugs.length, overrideMin);
+
   const toolDir = path.join(dist, 'tools');
   const toolPages = fs.existsSync(toolDir)
     ? fs.readdirSync(toolDir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(toolDir, e.name, 'index.html'))).length
     : 0;
-  if (toolPages < minToolPages) errors.push(`Only ${toolPages} calculator pages in dist/tools (expected >= ${minToolPages}).`);
-  else info.push(`OK ${toolPages} calculator pages in dist/tools`);
+  if (toolPages < effectiveMin) {
+    errors.push(`Only ${toolPages} calculator pages in dist/tools (expected >= ${effectiveMin}, registry has ${registrySlugs.length}).`);
+  } else {
+    info.push(`OK ${toolPages} calculator pages in dist/tools (min required: ${effectiveMin}, registry: ${registrySlugs.length})`);
+  }
+  for (const slug of registrySlugs) {
+    const builtPath = path.join(toolDir, slug, 'index.html');
+    if (!fs.existsSync(builtPath)) {
+      errors.push(`Registered calculator missing in dist: dist/tools/${slug}/index.html`);
+    }
+  }
+
   const htmlFiles = walk(dist).filter((f) => f.endsWith('.html'));
   for (const f of htmlFiles) {
     const visible = fs.readFileSync(f, 'utf8')
@@ -64,7 +98,9 @@ export function verifyDist({ root = ROOT, minToolPages = 20 } = {}) {
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
   const policy = (process.env.AFFILIATE_PLACEHOLDER_POLICY || 'warn').toLowerCase(); // warn | fail | off
-  const minToolPages = Number.parseInt(process.env.MIN_TOOL_PAGES || '20', 10) || 20;
+  const rawMin = process.env.MIN_TOOL_PAGES;
+  const parsedMin = rawMin !== undefined && rawMin.trim() !== '' ? Number.parseInt(rawMin, 10) : NaN;
+  const minToolPages = Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : undefined;
   const gha = process.env.GITHUB_ACTIONS === 'true';
   const { errors, warnings, info } = verifyDist({ minToolPages });
   if (policy !== 'off') {

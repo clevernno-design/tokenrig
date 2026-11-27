@@ -1,0 +1,272 @@
+[
+  {
+    "slug": "coding-agent-monthly-spend",
+    "title": "AI Coding Agent Monthly Token & API Spend Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 1,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "vram-kv-cache-quantization-savings",
+    "title": "KV Cache Quantization (FP16 vs Q8 vs Q4) VRAM Savings Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 2,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "vllm-throughput-gpu-sizing",
+    "title": "vLLM Concurrent Throughput & GPU Cluster Sizing Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "cloud_gpu",
+    "priority": 3,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "ai-support-ticket-deflection-roi",
+    "title": "AI Customer Support Ticket Deflection ROI & Savings Calculator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "template_gumroad",
+    "priority": 4,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "structured-output-json-token-overhead",
+    "title": "Structured Output & JSON Schema Token Overhead Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 5,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "mac-unified-memory-llm-limit",
+    "title": "Apple Silicon Mac Unified Memory LLM Capacity & Speed Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 6,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "reranker-api-rag-cost-impact",
+    "title": "RAG Cross-Encoder Reranker API Cost & Latency Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "vector_db",
+    "priority": 7,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "freemium-ai-tier-burn-rate",
+    "title": "Freemium AI Tier Token Burn Rate & Conversion Break-Even Calculator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 8,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "deep-research-agent-budget",
+    "title": "Deep Research & Web-Browsing AI Agent Run Cost Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 9,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "ollama-concurrent-users-ram",
+    "title": "Ollama Multi-User Concurrent Context & VRAM Sizing Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 10,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "cold-start-serverless-gpu-latency-cost",
+    "title": "Serverless GPU Cold-Start Warm Pool vs Idle Cost Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "cloud_gpu",
+    "priority": 11,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "byok-vs-bundled-ai-pricing",
+    "title": "BYOK (Bring Your Own Key) vs Bundled AI SaaS Pricing Simulator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 12,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "mcp-tool-schema-token-overhead",
+    "title": "MCP Server & Tool Definition Context Token Overhead Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 13,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "gguf-vs-awq-vs-exl2-vram",
+    "title": "GGUF vs AWQ vs EXL2 Quantization VRAM & Speed Comparator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 14,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "embedding-dimension-reduction-savings",
+    "title": "Matryoshka Embedding Dimension Reduction Storage & RAM Savings Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "vector_db",
+    "priority": 15,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "ai-saas-token-overage-pricing",
+    "title": "AI SaaS Credit Pack & Token Overage Tier Margin Calculator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 16,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "multimodal-vision-token-cost",
+    "title": "Multimodal Vision & Image Tile LLM Token Cost Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 17,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "dual-gpu-nvlink-vs-pcie-speed",
+    "title": "Dual-GPU NVLink vs PCIe Tensor Parallelism Speed Estimator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 18,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "hybrid-search-bm25-vector-ram",
+    "title": "Hybrid Search (BM25 Sparse + Dense Vector) Index RAM Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "vector_db",
+    "priority": 19,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "white-label-ai-agency-margin",
+    "title": "White-Label AI Platform Seat Resale & Agency Margin Calculator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "template_gumroad",
+    "priority": 20,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "eval-suite-llm-judge-cost",
+    "title": "LLM-as-a-Judge CI Evaluation Suite Cost Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 21,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "home-ai-server-annual-kwh-cost",
+    "title": "24/7 Home AI Lab Idle vs Load Annual Electricity Bill Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 22,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "synthetic-dataset-generation-cost",
+    "title": "Synthetic SFT & Preference Dataset Generation Cost Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "cloud_gpu",
+    "priority": 23,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "podcast-video-transcription-pipeline-cost",
+    "title": "Bulk Podcast & Video STT + Diarization + Summary Pipeline Cost Calculator",
+    "category": "saas-agency",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 24,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "system-prompt-bloat-tax",
+    "title": "System Prompt Bloat & Uncached Prefix Monthly Tax Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 25,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "lora-adapter-vram-overhead",
+    "title": "Multi-LoRA Adapter Serving VRAM & Rank Memory Overhead Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "cloud_gpu",
+    "priority": 26,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "kubernetes-gpu-node-bin-packing",
+    "title": "Kubernetes GPU Node MIG / Time-Slicing Bin-Packing Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "cloud_gpu",
+    "priority": 27,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "context-window-truncation-cost",
+    "title": "Sliding Window vs Rolling Summary Context Compression Cost Calculator",
+    "category": "llm-agents",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 28,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "ups-battery-runtime-ai-rig",
+    "title": "AI Workstation UPS VA Rating & Battery Runtime Sizing Calculator",
+    "category": "local-hardware",
+    "primaryAffiliateCategory": "hardware_amazon",
+    "priority": 29,
+    "status": "pending",
+    "publishedAt": null
+  },
+  {
+    "slug": "multi-region-llm-failover-budget",
+    "title": "Multi-Region LLM Gateway Retry & Failover Cost Overhead Calculator",
+    "category": "cloud-rag",
+    "primaryAffiliateCategory": "vps_hosting",
+    "priority": 30,
+    "status": "pending",
+    "publishedAt": null
+  }
+]

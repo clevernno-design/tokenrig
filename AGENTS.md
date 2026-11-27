@@ -163,3 +163,21 @@ export interface Props {
 1. **Desktop Above-the-Fold Budget (`1440x900`)**: Keep `slot="results"` compact (target height `<= 430px`: 1 hero metric banner, 2x2 compact KPI tiles, 1 stacked visual breakdown bar + compact legend, optional single-line status banner) so the `[data-affiliate-card]` immediately underneath sits cleanly above `y = 900` on `1440x900`.
 2. **Mobile Zero Horizontal Overflow (`375x812`)**: Always place `min-w-0` on flex/grid children, wrap wide formulas/tables in `overflow-x-auto`, and stack multi-column input rows on mobile (`grid-cols-1 sm:grid-cols-2`).
 3. **Zero Forbidden Literal Error Tokens in Visible Text**: NEVER print the literal strings `"NaN"`, `"Infinity"`, or `"undefined"` anywhere in rendered DOM text, labels, badges, formulas, or explanatory prose (if discussing mathematical edge cases in methodology or FAQs, write `"division by zero"`, `"unbounded"`, or `"invalid numeric input"` instead).
+
+
+---
+
+## Phase 5 Autonomous Guardrails
+
+These rules apply unconditionally to all automated pricing refresh, calculator expansion, and deployment routines:
+
+- **Immutable Production Files**: NEVER modify `src/data/affiliates.json`, `public/_headers`, or the `<meta name="google-site-verification" content="eTPgPAH7ocdldwsn4yb0aq48BgIEP3sTyNvf745YK-M" />` tag in `src/layouts/BaseLayout.astro` during automated expansion or pricing runs.
+- **Route Preservation**: NEVER delete, rename, or break any existing calculator routes in `src/pages/tools/*.astro` or `src/data/calculators-registry.ts`.
+- **Mandatory Verification Gate**: NEVER deploy to Cloudflare Pages if `npx tsc --noEmit`, `npm run build`, or `node scripts/verify-dist.mjs` (with `AFFILIATE_PLACEHOLDER_POLICY=fail`) exits non-zero.
+- **Calculator Quality Contract**: Every new calculator pulled from `src/data/expansion-backlog.json` MUST follow all `.antigravity/rules.md` and Phase 2 contract rules:
+  - Import all pricing/hardware/benchmark rates exclusively from `src/data/models-pricing.json` (zero hardcoded pricing or affiliate URLs).
+  - Include a **Custom Rate Override** toggle (`<input type="checkbox">` revealing editable rate inputs).
+  - Execute 100% client-side in typed `<script>` modules using `src/lib/math.ts` sanitizers (`sanitizeNum`, `clampNonNeg`, `clampRange`, `safeDiv`) with `tabular-nums` and zero `NaN`, `Infinity`, `-Infinity`, or `undefined` leaks in DOM text or prose.
+  - Support bidirectional URL `?query` state serialization and `#share-scenario-btn` binding via `readQueryState`, `writeQueryState`, and `bindShareButton`.
+  - Use `CalculatorLayout.astro` with 4 concise, high-intent FAQs mirrored in `FAQPage` + `SoftwareApplication` JSON-LD, 3 sibling `relatedSlugs` in `src/data/calculators-registry.ts`, Desktop (`1440x900`) above-the-fold results + Affiliate CTA card, and Mobile (`375x812`) zero horizontal overflow.
+- **Backlog & Audit Logging**: After verified build and live Cloudflare Pages deployment of any backlog item, update its entry in `src/data/expansion-backlog.json` (`"status": "published"`, `"publishedAt": "YYYY-MM-DD"`) and append a row to `AUTOMATION_LOG.md`.

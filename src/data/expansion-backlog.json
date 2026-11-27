@@ -5,8 +5,8 @@
     "category": "llm-agents",
     "primaryAffiliateCategory": "vps_hosting",
     "priority": 1,
-    "status": "pending",
-    "publishedAt": null
+    "status": "published",
+    "publishedAt": "2026-11-27"
   },
   {
     "slug": "vram-kv-cache-quantization-savings",

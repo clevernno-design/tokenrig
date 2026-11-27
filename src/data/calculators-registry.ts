@@ -119,6 +119,18 @@ export const CALCULATORS: CalculatorMeta[] = [
     primaryAffiliateCategory: 'cloud_gpu',
     relatedSlugs: ['multi-model-routing-savings', 'batch-api-vs-realtime', 'multi-turn-agent-cost'],
   },
+  {
+    slug: 'coding-agent-monthly-spend',
+    title: 'AI Coding Agent Monthly Token & API Spend Calculator',
+    h1: 'AI Coding Agent Monthly Spend Calculator',
+    valueProp:
+      'Forecast monthly API token spend per developer and engineering team across repository context reads, multi-step edit-test loops, reasoning tokens, and prompt caching.',
+    shortDesc: 'Forecast per-developer & team API spend for autonomous coding agents.',
+    category: 'llm-agents',
+    categoryLabel: 'LLM API & Agent Economics',
+    primaryAffiliateCategory: 'vps_hosting',
+    relatedSlugs: ['multi-turn-agent-cost', 'prompt-caching-savings', 'multi-model-routing-savings'],
+  },
 
   // Cluster 2: Local GPU & Hardware Sizing (5)
   {

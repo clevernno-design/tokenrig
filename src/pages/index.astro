@@ -5,7 +5,7 @@ import pricingData from '../data/models-pricing.json';
 
 const pageTitle = 'TokenRig — AI FinOps, LLM Token & GPU Infrastructure Calculators';
 const pageDescription =
-  '20 interactive AI FinOps and GPU sizing calculators for engineering teams: model multi-turn LLM token costs, prompt caching, GGUF VRAM, cloud GPU ROI, RAG RAM, and SaaS gross margins.';
+  `${CALCULATORS.length} interactive AI FinOps and GPU sizing calculators for engineering teams: model multi-turn LLM token costs, prompt caching, GGUF VRAM, cloud GPU ROI, RAG RAM, and SaaS gross margins.`;
 
 const hubSchema = {
   '@context': 'https://schema.org',
@@ -74,7 +74,7 @@ const hubSchema = {
             id="hub-visible-count"
             class=" absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-zinc-400 tabular-nums"
           >
-            20/20
+            {CALCULATORS.length}/{CALCULATORS.length}
           </span>
         </div>
 

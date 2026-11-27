@@ -1,0 +1,486 @@
+---
+import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
+import pricingData from '../../data/models-pricing.json';
+
+const models = pricingData.llms.map((m) => ({
+  id: m.id,
+  name: m.name,
+  provider: m.provider,
+  tier: m.tier,
+  inputPer1M: m.inputPer1M,
+  outputPer1M: m.outputPer1M,
+  cachedInputPer1M: m.cachedInputPer1M,
+  cacheWritePer1M: m.cacheWritePer1M,
+  contextWindow: m.contextWindow,
+}));
+
+const defaultModelId = 'claude-sonnet-4-5';
+
+const faqs: FAQItem[] = [
+  {
+    question: 'Why do autonomous AI coding agents consume far more input tokens than chat assistants?',
+    answer:
+      'Every edit-compile-test step resends the repository map, open file slices, tool schemas, and prior diffs in a stateless request. Across 6 to 10 loop iterations per task, replayed repository context multiplies input token volume quadratically.',
+  },
+  {
+    question: 'How much does prompt caching save during iterative edit-and-test coding loops?',
+    answer:
+      'Prompt caching reuses the static system instructions, MCP/tool schemas, and stable repository prefix across consecutive turns at 75% to 90% lower per-token rates, cutting per-developer monthly API bills dramatically.',
+  },
+  {
+    question: 'How do reasoning tokens and large repository context maps inflate per-developer bills?',
+    answer:
+      'Verbose file trees, linter logs, and hidden chain-of-thought reasoning tokens add thousands of tokens per step. Because reasoning and code diffs are billed at higher output token rates, multi-step debugging sessions drive the majority of spend.',
+  },
+  {
+    question: 'Should engineering teams choose flat-rate IDE seats or BYOK API keys for coding agents?',
+    answer:
+      'Light users who stay under 30M monthly tokens often save money on flat-rate $20–$40/month IDE subscriptions, while power users running autonomous background refactors with prompt caching and model routing gain predictable unit economics via direct API keys.',
+  },
+];
+---
+
+<CalculatorLayout slug="coding-agent-monthly-spend" faqs={faqs}>
+  <div slot="inputs" class="space-y-4 min-w-0">
+    <!-- Model Selection -->
+    <div class="grid grid-cols-1 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="model-select" class="calc-label">Primary Coding LLM</label>
+        <select id="model-select" class="w-full px-3 py-2 text-sm">
+          {
+            models.map((m) => (
+              <option value={m.id} selected={m.id === defaultModelId}>
+                {m.name} ({m.provider}) — ${m.inputPer1M.toFixed(2)} in / ${m.outputPer1M.toFixed(2)} out
+              </option>
+            ))
+          }
+        </select>
+      </div>
+    </div>
+
+    <!-- Custom Rate Override -->
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <label class="inline-flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer select-none">
+        <input
+          id="custom-rate-toggle"
+          type="checkbox"
+          class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
+        />
+        <span>Custom Rate Override ($ / 1M tokens)</span>
+      </label>
+
+      <div id="custom-rate-panel" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <label for="custom-input-rate" class="calc-label">Input $/1M</label>
+          <input id="custom-input-rate" type="number" min="0" step="0.01" value="3.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-output-rate" class="calc-label">Output $/1M</label>
+          <input id="custom-output-rate" type="number" min="0" step="0.01" value="15.00" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="min-w-0">
+          <label for="custom-cached-rate" class="calc-label">Cached Read $/1M</label>
+          <input id="custom-cached-rate" type="number" min="0" step="0.001" value="0.30" class="w-full px-2.5 py-1.5 text-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Team & Cadence -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="devs-input" class="calc-label">Developers on Team</label>
+        <input id="devs-input" type="number" min="0" step="1" value="5" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="tasks-per-day" class="calc-label">Coding Tasks / Dev / Day</label>
+        <input id="tasks-per-day" type="number" min="0" step="1" value="12" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="workdays-input" class="calc-label">Workdays / Month</label>
+        <input id="workdays-input" type="number" min="0" max="31" step="1" value="22" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Steps Slider + Cache Hit Rate -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <div class="min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <label for="steps-input" class="text-xs font-medium text-zinc-400">Edit-Test Steps / Task</label>
+          <span id="steps-badge" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">6 steps</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <input id="steps-slider" type="range" min="1" max="30" step="1" value="6" class="flex-1 min-w-0" />
+          <input id="steps-input" type="number" min="1" max="100" step="1" value="6" class="w-20 px-2.5 py-1.5 text-sm shrink-0" />
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <label for="cache-hit-rate" class="calc-label">Prompt Cache Hit Rate (%)</label>
+        <input id="cache-hit-rate" type="number" min="0" max="95" step="5" value="75" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Token Footprint per Task -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+      <div class="min-w-0">
+        <label for="repo-tokens" class="calc-label">Base Repo Map + System (tok)</label>
+        <input id="repo-tokens" type="number" min="0" step="500" value="18000" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="step-delta-tokens" class="calc-label">File + Test Delta / Step (tok)</label>
+        <input id="step-delta-tokens" type="number" min="0" step="100" value="1800" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+      <div class="min-w-0">
+        <label for="output-tokens" class="calc-label">Code Diff + Reasoning / Step</label>
+        <input id="output-tokens" type="number" min="0" step="100" value="900" class="w-full px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Results Panel (<= 430px) -->
+  <div slot="results" class="space-y-3 min-w-0">
+    <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 min-w-0">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs font-medium uppercase tracking-wider text-emerald-300">Monthly Team API Spend</span>
+        <span id="res-cache-pill" class="rounded bg-zinc-900/90 px-2 py-0.5 text-[11px] font-mono text-cyan-300">
+          75% Cache Hit
+        </span>
+      </div>
+      <div id="res-team-monthly" class="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 tabular-nums">
+        $0.00
+      </div>
+      <p id="res-team-sub" class="mt-0.5 text-xs text-zinc-300 tabular-nums">
+        $0.00 / dev / mo · 0 tasks/mo
+      </p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 min-w-0">
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Spend / Developer / Mo</div>
+        <div id="res-dev-monthly" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Avg Cost / Coding Task</div>
+        <div id="res-task-cost" class="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">$0.00</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Tokens / Coding Task</div>
+        <div id="res-task-tokens" class="mt-0.5 text-base font-semibold text-cyan-300 tabular-nums">0</div>
+      </div>
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 min-w-0">
+        <div class="text-[11px] text-zinc-400 truncate">Monthly Cache Savings</div>
+        <div id="res-cache-savings" class="mt-0.5 text-base font-semibold text-emerald-400 tabular-nums">$0.00</div>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 min-w-0">
+      <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
+        <span>Spend Breakdown</span>
+        <span id="res-ctx-status" class="font-mono text-zinc-400 tabular-nums">Peak ctx: 0 tok</span>
+      </div>
+      <div class="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div id="bar-cached" class="bg-emerald-400 transition-all duration-200" style="width: 34%"></div>
+        <div id="bar-fresh" class="bg-amber-400 transition-all duration-200" style="width: 33%"></div>
+        <div id="bar-output" class="bg-cyan-400 transition-all duration-200" style="width: 33%"></div>
+      </div>
+      <div class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Cached <strong id="leg-cached" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Fresh <strong id="leg-fresh" class="text-zinc-100">0%</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="text-zinc-300 truncate">Output <strong id="leg-output" class="text-zinc-100">0%</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology -->
+  <div slot="formula" class="space-y-3">
+    <p>
+      Each autonomous coding task executes <strong>S</strong> edit-compile-test iterations starting from a base repository map and system/tool context <code>R</code>, appending <code>Δ_step</code> file snippets or test logs and <code>O</code> generated code/reasoning tokens on every iteration.
+    </p>
+    <div class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300 overflow-x-auto whitespace-nowrap">
+      I_task = S · R + [S · (S − 1) / 2] · (Δ_step + O) &nbsp;|&nbsp; O_task = S · O
+    </div>
+    <p>
+      With prompt cache hit ratio <code>h ∈ [0, 0.95]</code>, cached input tokens <code>I_cached = I_task · h</code> are billed at <code>cachedInputPer1M</code> while uncached prefix/delta tokens <code>I_fresh = I_task · (1 − h)</code> are billed at <code>inputPer1M</code>. Team monthly spend scales linearly across <code>Developers × Tasks/Day × Workdays/Month</code>.
+    </p>
+  </div>
+</CalculatorLayout>
+
+<script is:inline type="application/json" id="coding-agent-models-data" set:html={JSON.stringify(models)} />
+
+<script>
+  import {
+    clampNonNeg,
+    clampRange,
+    safeDiv,
+    formatCurrency,
+    formatCompact,
+    formatPercent,
+    readQueryState,
+    writeQueryState,
+    bindShareButton,
+    setAffiliateTrigger,
+  } from '../../lib/math';
+
+  interface LlmModel {
+    id: string;
+    name: string;
+    provider: string;
+    tier: string;
+    inputPer1M: number;
+    outputPer1M: number;
+    cachedInputPer1M: number;
+    cacheWritePer1M: number;
+    contextWindow: number;
+  }
+
+  const dataEl = document.getElementById('coding-agent-models-data');
+  const models: LlmModel[] = dataEl?.textContent ? (JSON.parse(dataEl.textContent) as LlmModel[]) : [];
+  const modelMap = new Map(models.map((m) => [m.id, m]));
+
+  const modelSelect = document.getElementById('model-select') as HTMLSelectElement | null;
+  const customToggle = document.getElementById('custom-rate-toggle') as HTMLInputElement | null;
+  const customPanel = document.getElementById('custom-rate-panel') as HTMLElement | null;
+  const customInEl = document.getElementById('custom-input-rate') as HTMLInputElement | null;
+  const customOutEl = document.getElementById('custom-output-rate') as HTMLInputElement | null;
+  const customCachedEl = document.getElementById('custom-cached-rate') as HTMLInputElement | null;
+
+  const devsEl = document.getElementById('devs-input') as HTMLInputElement | null;
+  const tasksEl = document.getElementById('tasks-per-day') as HTMLInputElement | null;
+  const workdaysEl = document.getElementById('workdays-input') as HTMLInputElement | null;
+  const stepsSlider = document.getElementById('steps-slider') as HTMLInputElement | null;
+  const stepsInput = document.getElementById('steps-input') as HTMLInputElement | null;
+  const stepsBadge = document.getElementById('steps-badge') as HTMLElement | null;
+  const cacheHitEl = document.getElementById('cache-hit-rate') as HTMLInputElement | null;
+  const repoTokensEl = document.getElementById('repo-tokens') as HTMLInputElement | null;
+  const stepDeltaEl = document.getElementById('step-delta-tokens') as HTMLInputElement | null;
+  const outputTokensEl = document.getElementById('output-tokens') as HTMLInputElement | null;
+
+  const resTeamMonthly = document.getElementById('res-team-monthly');
+  const resTeamSub = document.getElementById('res-team-sub');
+  const resCachePill = document.getElementById('res-cache-pill');
+  const resDevMonthly = document.getElementById('res-dev-monthly');
+  const resTaskCost = document.getElementById('res-task-cost');
+  const resTaskTokens = document.getElementById('res-task-tokens');
+  const resCacheSavings = document.getElementById('res-cache-savings');
+  const resCtxStatus = document.getElementById('res-ctx-status');
+  const barCached = document.getElementById('bar-cached') as HTMLElement | null;
+  const barFresh = document.getElementById('bar-fresh') as HTMLElement | null;
+  const barOutput = document.getElementById('bar-output') as HTMLElement | null;
+  const legCached = document.getElementById('leg-cached');
+  const legFresh = document.getElementById('leg-fresh');
+  const legOutput = document.getElementById('leg-output');
+
+  const defaults = {
+    model: 'claude-sonnet-4-5',
+    custom: false,
+    cin: 3.0,
+    cout: 15.0,
+    ccache: 0.3,
+    devs: 5,
+    tasks: 12,
+    days: 22,
+    steps: 6,
+    hit: 75,
+    repo: 18000,
+    delta: 1800,
+    out: 900,
+  };
+
+  function getSelectedModel(): LlmModel | undefined {
+    const id = modelSelect?.value || defaults.model;
+    return modelMap.get(id) ?? models[0];
+  }
+
+  function syncCustomInputsFromModel() {
+    const m = getSelectedModel();
+    if (!m || !customInEl || !customOutEl || !customCachedEl) return;
+    customInEl.value = String(m.inputPer1M);
+    customOutEl.value = String(m.outputPer1M);
+    customCachedEl.value = String(m.cachedInputPer1M);
+  }
+
+  function getState() {
+    return {
+      model: modelSelect?.value || defaults.model,
+      custom: Boolean(customToggle?.checked),
+      cin: clampNonNeg(customInEl?.value, defaults.cin),
+      cout: clampNonNeg(customOutEl?.value, defaults.cout),
+      ccache: clampNonNeg(customCachedEl?.value, defaults.ccache),
+      devs: clampNonNeg(devsEl?.value, defaults.devs),
+      tasks: clampNonNeg(tasksEl?.value, defaults.tasks),
+      days: clampRange(workdaysEl?.value, 0, 31, defaults.days),
+      steps: clampRange(stepsInput?.value, 1, 100, defaults.steps),
+      hit: clampRange(cacheHitEl?.value, 0, 95, defaults.hit),
+      repo: clampNonNeg(repoTokensEl?.value, defaults.repo),
+      delta: clampNonNeg(stepDeltaEl?.value, defaults.delta),
+      out: clampNonNeg(outputTokensEl?.value, defaults.out),
+    };
+  }
+
+  function applyState(s: typeof defaults) {
+    if (modelSelect && modelMap.has(s.model)) modelSelect.value = s.model;
+    if (customToggle) customToggle.checked = s.custom;
+    if (customPanel) customPanel.classList.toggle('hidden', !s.custom);
+    if (customInEl) customInEl.value = String(s.cin);
+    if (customOutEl) customOutEl.value = String(s.cout);
+    if (customCachedEl) customCachedEl.value = String(s.ccache);
+    if (devsEl) devsEl.value = String(s.devs);
+    if (tasksEl) tasksEl.value = String(s.tasks);
+    if (workdaysEl) workdaysEl.value = String(clampRange(s.days, 0, 31, defaults.days));
+    const clampedSteps = clampRange(s.steps, 1, 100, defaults.steps);
+    if (stepsInput) stepsInput.value = String(clampedSteps);
+    if (stepsSlider) stepsSlider.value = String(Math.min(30, clampedSteps));
+    if (cacheHitEl) cacheHitEl.value = String(clampRange(s.hit, 0, 95, defaults.hit));
+    if (repoTokensEl) repoTokensEl.value = String(s.repo);
+    if (stepDeltaEl) stepDeltaEl.value = String(s.delta);
+    if (outputTokensEl) outputTokensEl.value = String(s.out);
+  }
+
+  function calculate() {
+    const s = getState();
+    const model = getSelectedModel();
+    const useCustom = s.custom;
+
+    const inputRate = useCustom ? s.cin : (model?.inputPer1M ?? 0);
+    const outputRate = useCustom ? s.cout : (model?.outputPer1M ?? 0);
+    const cachedRate = useCustom ? s.ccache : (model?.cachedInputPer1M ?? inputRate);
+
+    if (customPanel) customPanel.classList.toggle('hidden', !useCustom);
+    if (stepsBadge) stepsBadge.textContent = `${s.steps} ${s.steps === 1 ? 'step' : 'steps'}`;
+
+    const steps = s.steps;
+    const replayPairs = (steps * (steps - 1)) / 2;
+    const inputTokensPerTask = steps * s.repo + replayPairs * (s.delta + s.out);
+    const outputTokensPerTask = steps * s.out;
+    const totalTokensPerTask = inputTokensPerTask + outputTokensPerTask;
+    const peakCtxTokens = s.repo + (steps - 1) * (s.delta + s.out);
+
+    const hitRatio = clampRange(s.hit, 0, 95, 75) / 100;
+    const cachedInputTokens = inputTokensPerTask * hitRatio;
+    const freshInputTokens = inputTokensPerTask * (1 - hitRatio);
+
+    const cachedCostTask = (cachedInputTokens / 1_000_000) * cachedRate;
+    const freshCostTask = (freshInputTokens / 1_000_000) * inputRate;
+    const outputCostTask = (outputTokensPerTask / 1_000_000) * outputRate;
+    const taskCost = cachedCostTask + freshCostTask + outputCostTask;
+
+    const uncachedInputCostTask = (inputTokensPerTask / 1_000_000) * inputRate;
+    const uncachedTaskCost = uncachedInputCostTask + outputCostTask;
+
+    const monthlyTasksPerDev = s.tasks * s.days;
+    const monthlyTeamTasks = s.devs * monthlyTasksPerDev;
+    const devMonthlyCost = taskCost * monthlyTasksPerDev;
+    const teamMonthlyCost = taskCost * monthlyTeamTasks;
+    const monthlyCacheSavings = Math.max(0, (uncachedTaskCost - taskCost) * monthlyTeamTasks);
+
+    const cachedPct = safeDiv(cachedCostTask, taskCost, 0) * 100;
+    const freshPct = safeDiv(freshCostTask, taskCost, 0) * 100;
+    const outPct = safeDiv(outputCostTask, taskCost, 0) * 100;
+
+    if (resTeamMonthly) resTeamMonthly.textContent = formatCurrency(teamMonthlyCost);
+    if (resTeamSub) {
+      resTeamSub.textContent = `${formatCurrency(devMonthlyCost)} / dev / mo · ${formatCompact(monthlyTeamTasks)} tasks/mo`;
+    }
+    if (resCachePill) {
+      resCachePill.textContent = `${Math.round(hitRatio * 100)}% Cache Hit`;
+    }
+    if (resDevMonthly) resDevMonthly.textContent = formatCurrency(devMonthlyCost);
+    if (resTaskCost) resTaskCost.textContent = formatCurrency(taskCost);
+    if (resTaskTokens) resTaskTokens.textContent = formatCompact(totalTokensPerTask);
+    if (resCacheSavings) resCacheSavings.textContent = formatCurrency(monthlyCacheSavings);
+
+    if (resCtxStatus) {
+      const limit = model?.contextWindow ?? 200000;
+      const exceeds = !useCustom && peakCtxTokens > limit;
+      resCtxStatus.textContent = exceeds
+        ? `Exceeds ${formatCompact(limit)} ctx!`
+        : `Peak ctx: ${formatCompact(peakCtxTokens)} tok`;
+      resCtxStatus.className = exceeds
+        ? 'font-mono text-rose-400 tabular-nums font-semibold'
+        : 'font-mono text-zinc-400 tabular-nums';
+    }
+
+    if (barCached) barCached.style.width = `${cachedPct.toFixed(2)}%`;
+    if (barFresh) barFresh.style.width = `${freshPct.toFixed(2)}%`;
+    if (barOutput) barOutput.style.width = `${outPct.toFixed(2)}%`;
+    if (legCached) legCached.textContent = formatPercent(cachedPct, 0);
+    if (legFresh) legFresh.textContent = formatPercent(freshPct, 0);
+    if (legOutput) legOutput.textContent = formatPercent(outPct, 0);
+
+    setAffiliateTrigger(teamMonthlyCost > 0 && teamMonthlyCost < 100 ? 'budget_vps' : null);
+  }
+
+  const initialState = readQueryState(defaults);
+  applyState(initialState);
+  if (!initialState.custom) {
+    syncCustomInputsFromModel();
+  }
+  calculate();
+
+  modelSelect?.addEventListener('change', () => {
+    if (!customToggle?.checked) {
+      syncCustomInputsFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  customToggle?.addEventListener('change', () => {
+    if (customToggle.checked && customInEl && Number(customInEl.value) === defaults.cin && modelSelect?.value !== defaults.model) {
+      syncCustomInputsFromModel();
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  stepsSlider?.addEventListener('input', () => {
+    if (stepsInput && stepsSlider) {
+      stepsInput.value = stepsSlider.value;
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  stepsInput?.addEventListener('input', () => {
+    if (stepsSlider && stepsInput) {
+      stepsSlider.value = String(clampRange(stepsInput.value, 1, 30, defaults.steps));
+    }
+    calculate();
+    writeQueryState(getState());
+  });
+
+  const allInputs = [
+    customInEl,
+    customOutEl,
+    customCachedEl,
+    devsEl,
+    tasksEl,
+    workdaysEl,
+    cacheHitEl,
+    repoTokensEl,
+    stepDeltaEl,
+    outputTokensEl,
+  ];
+
+  allInputs.forEach((el) => {
+    el?.addEventListener('input', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+    el?.addEventListener('change', () => {
+      calculate();
+      writeQueryState(getState());
+    });
+  });
+
+  bindShareButton(() => getState());
+</script>

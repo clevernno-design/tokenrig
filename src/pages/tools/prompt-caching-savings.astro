@@ -1,18 +1,20 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
 const models = pricingData.llms.map((m) => ({
   id: m.id,
   name: m.name,
   provider: m.provider,
+  tier: m.tier,
   inputPer1M: m.inputPer1M,
   outputPer1M: m.outputPer1M,
   cachedInputPer1M: m.cachedInputPer1M,
   cacheWritePer1M: m.cacheWritePer1M,
 }));
 
-const defaultModelId = 'claude-sonnet-4-5';
+const defaultModelId = pickDefaultLlm(models, 'flagship_general').id;
 
 const faqs: FAQItem[] = [
   {
@@ -220,12 +222,14 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
   interface CacheModel {
     id: string;
     name: string;
     provider: string;
+    tier: string;
     inputPer1M: number;
     outputPer1M: number;
     cachedInputPer1M: number;
@@ -270,13 +274,14 @@ const faqs: FAQItem[] = [
   const legUncached = document.getElementById('leg-uncached');
   const legOutput = document.getElementById('leg-output');
 
+  const defaultModel = pickDefaultLlm(models, 'flagship_general');
   const defaults = {
-    model: 'claude-sonnet-4-5',
+    model: defaultModel?.id ?? '',
     custom: false,
-    cin: 3.0,
-    ccache: 0.3,
-    cwrite: 3.75,
-    cout: 15.0,
+    cin: defaultModel?.inputPer1M ?? 3.0,
+    ccache: defaultModel?.cachedInputPer1M ?? 0.3,
+    cwrite: defaultModel?.cacheWritePer1M ?? 3.75,
+    cout: defaultModel?.outputPer1M ?? 15.0,
     staticTok: 8000,
     dynTok: 600,
     outTok: 400,

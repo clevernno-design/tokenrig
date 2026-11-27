@@ -1,17 +1,19 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
 const models = pricingData.llms.map((m) => ({
   id: m.id,
   name: m.name,
   provider: m.provider,
+  tier: m.tier,
   inputPer1M: m.inputPer1M,
   outputPer1M: m.outputPer1M,
   batchDiscountPct: m.batchDiscountPct,
 }));
 
-const defaultModelId = 'gpt-4.1';
+const defaultModelId = pickDefaultLlm(models, 'flagship_general').id;
 
 const faqs: FAQItem[] = [
   {
@@ -211,12 +213,14 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
   interface BatchModel {
     id: string;
     name: string;
     provider: string;
+    tier: string;
     inputPer1M: number;
     outputPer1M: number;
     batchDiscountPct: number;
@@ -257,12 +261,13 @@ const faqs: FAQItem[] = [
   const legSync = document.getElementById('leg-sync');
   const legSaved = document.getElementById('leg-saved');
 
+  const defaultModel = pickDefaultLlm(models, 'flagship_general');
   const defaults = {
-    model: 'gpt-4.1',
+    model: defaultModel?.id ?? '',
     custom: false,
-    cin: 2.0,
-    cout: 8.0,
-    cdisc: 50,
+    cin: defaultModel?.inputPer1M ?? 2.0,
+    cout: defaultModel?.outputPer1M ?? 8.0,
+    cdisc: defaultModel?.batchDiscountPct ?? 50,
     jobs: 10000,
     inTok: 1800,
     outTok: 500,

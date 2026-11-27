@@ -4,6 +4,7 @@ import type { FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
 
 const embeddings = pricingData.embeddings;
+const defaultEmb = embeddings.find((e) => e.id === 'text-embedding-3-small') ?? embeddings[0];
 const defaultManagedRate = pricingData.defaults.managedVectorRamPerGbMonthUSD;
 const defaultVpsRate = pricingData.defaults.selfHostedVpsRamPerGbMonthUSD;
 
@@ -52,7 +53,7 @@ const faqs: FAQItem[] = [
         <select id="dims-preset" class="w-full px-3 py-2 text-sm">
           {
             embeddings.map((emb) => (
-              <option value={emb.id} data-dims={emb.dimensions} selected={emb.id === 'text-embedding-3-small'}>
+              <option value={emb.id} data-dims={emb.dimensions} selected={emb.id === defaultEmb.id}>
                 {emb.name} ({emb.dimensions}d)
               </option>
             ))
@@ -285,6 +286,7 @@ const faqs: FAQItem[] = [
   } from '../../lib/math';
 
   const embeddings = pricingData.embeddings;
+const defaultEmb = embeddings.find((e) => e.id === 'text-embedding-3-small') ?? embeddings[0];
   const defaults = pricingData.defaults;
 
   const QUANT_BYTES: Record<string, number> = {
@@ -296,8 +298,8 @@ const faqs: FAQItem[] = [
 
   const DEFAULTS = {
     vectors: 5000000,
-    emb: 'text-embedding-3-small',
-    dims: 1536,
+    emb: defaultEmb.id,
+    dims: defaultEmb.dimensions,
     quant: 'fp32',
     m: 16,
     meta: 256,

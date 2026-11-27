@@ -1,10 +1,9 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
-const defaultModelId = 'claude-sonnet-4-5';
-const defaultModel =
-  pricingData.llms.find((m) => m.id === defaultModelId) ?? pricingData.llms[0];
+const defaultModel = pickDefaultLlm(pricingData.llms, 'flagship_general');
 
 const faqs: FAQItem[] = [
   {
@@ -310,9 +309,11 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
-  const DEFAULT_MODEL_ID = 'claude-sonnet-4-5';
+  const defaultModel = pickDefaultLlm(pricingData.llms, 'flagship_general');
+  const DEFAULT_MODEL_ID = defaultModel.id;
   const defaults = {
     model: DEFAULT_MODEL_ID,
     price: 29,
@@ -322,8 +323,8 @@ const faqs: FAQItem[] = [
     outTok: 500,
     infra: 250,
     custom: false,
-    cIn: pricingData.llms.find((m) => m.id === DEFAULT_MODEL_ID)?.inputPer1M ?? 3.0,
-    cOut: pricingData.llms.find((m) => m.id === DEFAULT_MODEL_ID)?.outputPer1M ?? 15.0,
+    cIn: defaultModel.inputPer1M,
+    cOut: defaultModel.outputPer1M,
     sPct: pricingData.defaults.stripeFeePct,
     sFix: pricingData.defaults.stripeFixedFeeUSD,
   };

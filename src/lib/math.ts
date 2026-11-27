@@ -364,3 +364,22 @@ export function setAffiliateTrigger(triggerKey: string | null): void {
     }
   });
 }
+
+
+/**
+ * Selects a default LLM dynamically by tier with graceful fallback to models[0].
+ */
+export function pickDefaultLlm<T extends { id: string; tier?: string; inputPer1M?: number }>(
+  models: T[],
+  preferredTier: 'flagship_general' | 'frontier_reasoning' | 'fast_mini' | 'open_weights_hosted' = 'flagship_general',
+  cheapestInTier = false
+): T {
+  const matches = models.filter((m) => m.tier === preferredTier);
+  if (matches.length > 0) {
+    if (cheapestInTier) {
+      return [...matches].sort((a, b) => (a.inputPer1M ?? 0) - (b.inputPer1M ?? 0))[0];
+    }
+    return matches[0];
+  }
+  return models[0];
+}

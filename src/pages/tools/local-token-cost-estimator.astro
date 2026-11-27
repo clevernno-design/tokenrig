@@ -31,9 +31,9 @@ const faqs: FAQItem[] = [
       'Code contains symbols, indentation, camelCase identifiers, and punctuation that tokenizers split into shorter subword fragments—averaging around 10 to 12 tokens per line across typical TypeScript or Python files.',
   },
   {
-    question: 'How can I compare my own local GPU cost against the 14 hosted API models?',
+    question: 'How can I compare my own local GPU cost against the hosted API models?',
     answer:
-      'Enable the Custom Rate Override toggle and enter your amortized local $/1M input and output rates (or enterprise negotiated API pricing). The ranking table immediately sorts your custom tier alongside all 14 hosted models.',
+      `Enable the Custom Rate Override toggle and enter your amortized local $/1M input and output rates (or enterprise negotiated API pricing). The ranking table immediately sorts your custom tier alongside all ${models.length} hosted models.`,
   },
 ];
 ---

@@ -1,14 +1,14 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
 const defaultSttId = 'deepgram-nova-3';
-const defaultLlmId = 'gpt-4.1-mini';
 const defaultTtsId = 'elevenlabs-flash-v2-5';
 const defaultTelId = 'twilio-voice-us';
 
 const defaultStt = pricingData.voice.stt.find((s) => s.id === defaultSttId) ?? pricingData.voice.stt[0];
-const defaultLlm = pricingData.llms.find((m) => m.id === defaultLlmId) ?? pricingData.llms[0];
+const defaultLlm = pickDefaultLlm(pricingData.llms, 'fast_mini');
 const defaultTts = pricingData.voice.tts.find((t) => t.id === defaultTtsId) ?? pricingData.voice.tts[0];
 const defaultTel =
   pricingData.voice.telephony.find((p) => p.id === defaultTelId) ?? pricingData.voice.telephony[0];
@@ -306,15 +306,15 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
   const DEFAULT_STT = 'deepgram-nova-3';
-  const DEFAULT_LLM = 'gpt-4.1-mini';
   const DEFAULT_TTS = 'elevenlabs-flash-v2-5';
   const DEFAULT_TEL = 'twilio-voice-us';
 
   const initStt = pricingData.voice.stt.find((x) => x.id === DEFAULT_STT) ?? pricingData.voice.stt[0];
-  const initLlm = pricingData.llms.find((x) => x.id === DEFAULT_LLM) ?? pricingData.llms[0];
+  const initLlm = pickDefaultLlm(pricingData.llms, 'fast_mini');
   const initTts = pricingData.voice.tts.find((x) => x.id === DEFAULT_TTS) ?? pricingData.voice.tts[0];
   const initTel =
     pricingData.voice.telephony.find((x) => x.id === DEFAULT_TEL) ?? pricingData.voice.telephony[0];

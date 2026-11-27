@@ -1,10 +1,9 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
-const defaultModelId = 'gpt-4.1-mini';
-const defaultModel =
-  pricingData.llms.find((m) => m.id === defaultModelId) ?? pricingData.llms[0];
+const defaultModel = pickDefaultLlm(pricingData.llms, 'fast_mini');
 
 const faqs: FAQItem[] = [
   {
@@ -302,9 +301,10 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
-  const DEFAULT_MODEL_ID = 'gpt-4.1-mini';
+  const DEFAULT_MODEL_ID = pickDefaultLlm(pricingData.llms, 'fast_mini').id;
   const defaults = {
     members: 12,
     hours: 4.5,

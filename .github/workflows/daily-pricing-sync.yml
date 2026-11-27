@@ -1,0 +1,87 @@
+name: Daily Live Pricing Sync
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-pricing-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-pricing:
+    name: Sync LLM & Embedding Pricing + Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync live pricing from LiteLLM + OpenRouter
+        run: node scripts/sync-live-pricing.mjs
+
+      - name: Check for pricing changes
+        id: diff
+        run: |
+          if git diff --quiet src/data/models-pricing.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No pricing changes today. Exiting cleanly."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Detected updated pricing in src/data/models-pricing.json."
+          fi
+
+      - name: TypeScript & Astro Static Verification
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          AFFILIATE_PLACEHOLDER_POLICY: fail
+        run: |
+          npx tsc --noEmit
+          npm run build
+          node scripts/verify-dist.mjs
+
+      - name: Commit & push updated pricing
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "tokenrig-bot"
+          git config user.email "tokenrig-bot@users.noreply.github.com"
+          git add src/data/models-pricing.json
+          git commit -m "chore(pricing): daily automated model & price sync [skip ci]"
+          git push origin main
+
+      - name: Check Cloudflare deployment secrets
+        if: steps.diff.outputs.changed == 'true'
+        id: cf_creds
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured in GitHub Secrets. Pricing JSON was committed to main; add both secrets to enable automatic Cloudflare Pages deploys."
+          fi
+
+      - name: Deploy dist to Cloudflare Pages
+        if: steps.diff.outputs.changed == 'true' && steps.cf_creds.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=tokenrig --branch=main

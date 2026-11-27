@@ -1,6 +1,7 @@
 ---
 import CalculatorLayout, { type FAQItem } from '../../layouts/CalculatorLayout.astro';
 import pricingData from '../../data/models-pricing.json';
+import { pickDefaultLlm } from '../../lib/math';
 
 const models = pricingData.llms.map((m) => ({
   id: m.id,
@@ -11,9 +12,9 @@ const models = pricingData.llms.map((m) => ({
   outputPer1M: m.outputPer1M,
 }));
 
-const defaultFrontierId = 'claude-opus-4-5';
-const defaultFastId = 'gpt-4.1-mini';
-const defaultRouterId = 'gpt-4.1-nano';
+const defaultFrontierId = pickDefaultLlm(models, 'frontier_reasoning').id;
+const defaultFastId = pickDefaultLlm(models, 'fast_mini').id;
+const defaultRouterId = pickDefaultLlm(models, 'fast_mini', true).id;
 
 const faqs: FAQItem[] = [
   {
@@ -255,6 +256,7 @@ const faqs: FAQItem[] = [
     readQueryState,
     writeQueryState,
     bindShareButton,
+    pickDefaultLlm,
   } from '../../lib/math';
 
   interface RouteModel {
@@ -308,20 +310,24 @@ const faqs: FAQItem[] = [
   const legFast = document.getElementById('leg-fast');
   const legRouter = document.getElementById('leg-router');
 
+  const defFrontier = pickDefaultLlm(models, 'frontier_reasoning');
+  const defFast = pickDefaultLlm(models, 'fast_mini');
+  const defRouter = pickDefaultLlm(models, 'fast_mini', true);
+
   const defaults = {
-    frontier: 'claude-opus-4-5',
-    fast: 'gpt-4.1-mini',
+    frontier: defFrontier?.id ?? '',
+    fast: defFast?.id ?? '',
     custom: false,
-    cfin: 5.0,
-    cfout: 25.0,
-    csin: 0.4,
-    csout: 1.6,
+    cfin: defFrontier?.inputPer1M ?? 5.0,
+    cfout: defFrontier?.outputPer1M ?? 25.0,
+    csin: defFast?.inputPer1M ?? 0.4,
+    csout: defFast?.outputPer1M ?? 1.6,
     fastPct: 75,
     req: 500000,
     inTok: 1500,
     outTok: 450,
     useRouter: true,
-    routerModel: 'gpt-4.1-nano',
+    routerModel: defRouter?.id ?? '',
     routerTok: 150,
   };
 

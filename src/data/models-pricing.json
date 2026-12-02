@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-27",
+  "lastUpdated": "2026-12-02",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -110,6 +110,18 @@
       "contextWindow": 1000000
     },
     {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "provider": "Google",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 4,
+      "outputPer1M": 20,
+      "cachedInputPer1M": 0.2,
+      "cacheWritePer1M": 0.375,
+      "batchDiscountPct": 50,
+      "contextWindow": 1048576
+    },
+    {
       "id": "gemini-4-neon",
       "name": "Gemini 4 Neon",
       "provider": "Google",
@@ -118,18 +130,6 @@
       "outputPer1M": 15,
       "cachedInputPer1M": 0.15,
       "cacheWritePer1M": 0.15,
-      "batchDiscountPct": 50,
-      "contextWindow": 1048576
-    },
-    {
-      "id": "gemini-4-carbon",
-      "name": "Gemini 4 Carbon",
-      "provider": "Google",
-      "tier": "flagship_general",
-      "inputPer1M": 2,
-      "outputPer1M": 10,
-      "cachedInputPer1M": 0.1,
-      "cacheWritePer1M": 0.1875,
       "batchDiscountPct": 50,
       "contextWindow": 1048576
     },

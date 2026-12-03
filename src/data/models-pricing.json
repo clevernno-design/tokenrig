@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-02",
+  "lastUpdated": "2026-12-03",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -175,7 +175,7 @@
       "provider": "DeepSeek",
       "tier": "fast_mini",
       "inputPer1M": 0.051,
-      "outputPer1M": 0.567,
+      "outputPer1M": 0.48,
       "cachedInputPer1M": 0.018,
       "cacheWritePer1M": 0.051,
       "batchDiscountPct": 50,

@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-04",
+  "lastUpdated": "2026-12-05",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -13,6 +13,18 @@
     "selfHostedVpsRamPerGbMonthUSD": 3.5
   },
   "llms": [
+    {
+      "id": "gpt-5.6-cyber",
+      "name": "GPT-5.6 Cyber",
+      "provider": "OpenAI",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 12.5,
+      "outputPer1M": 75,
+      "cachedInputPer1M": 1.25,
+      "cacheWritePer1M": 15.625,
+      "batchDiscountPct": 50,
+      "contextWindow": 400000
+    },
     {
       "id": "gpt-6.2-astra-pro",
       "name": "GPT-6.2 Astra Pro",
@@ -38,18 +50,6 @@
       "contextWindow": 1050000
     },
     {
-      "id": "gpt-6.1-terra-pro",
-      "name": "GPT-6.1 Terra Pro",
-      "provider": "OpenAI",
-      "tier": "flagship_general",
-      "inputPer1M": 1,
-      "outputPer1M": 5,
-      "cachedInputPer1M": 0.05,
-      "cacheWritePer1M": 1.25,
-      "batchDiscountPct": 50,
-      "contextWindow": 1050000
-    },
-    {
       "id": "gpt-6-luna-pro",
       "name": "GPT-6 Luna Pro",
       "provider": "OpenAI",
@@ -62,6 +62,18 @@
       "contextWindow": 1050000
     },
     {
+      "id": "claude-mythos-5",
+      "name": "Claude Mythos 5",
+      "provider": "Anthropic",
+      "tier": "frontier_reasoning",
+      "inputPer1M": 10,
+      "outputPer1M": 50,
+      "cachedInputPer1M": 1,
+      "cacheWritePer1M": 12.5,
+      "batchDiscountPct": 50,
+      "contextWindow": 1000000
+    },
+    {
       "id": "claude-fable-5.2",
       "name": "Claude Fable 5.2",
       "provider": "Anthropic",
@@ -70,18 +82,6 @@
       "outputPer1M": 40,
       "cachedInputPer1M": 0.2,
       "cacheWritePer1M": 10,
-      "batchDiscountPct": 50,
-      "contextWindow": 1000000
-    },
-    {
-      "id": "claude-opus-5.5",
-      "name": "Claude Opus 5.5",
-      "provider": "Anthropic",
-      "tier": "frontier_reasoning",
-      "inputPer1M": 4,
-      "outputPer1M": 20,
-      "cachedInputPer1M": 0.2,
-      "cacheWritePer1M": 5,
       "batchDiscountPct": 50,
       "contextWindow": 1000000
     },
@@ -174,10 +174,10 @@
       "name": "DeepSeek V4.1 Flash",
       "provider": "DeepSeek",
       "tier": "fast_mini",
-      "inputPer1M": 0.0505,
+      "inputPer1M": 0.0503,
       "outputPer1M": 0.48,
       "cachedInputPer1M": 0.018,
-      "cacheWritePer1M": 0.0505,
+      "cacheWritePer1M": 0.0503,
       "batchDiscountPct": 50,
       "contextWindow": 1048576
     },
@@ -230,18 +230,6 @@
       "contextWindow": 1310720
     },
     {
-      "id": "qwen3.8-max-prime",
-      "name": "Qwen3.8 Max Prime",
-      "provider": "Qwen (Hosted)",
-      "tier": "open_weights_hosted",
-      "inputPer1M": 4,
-      "outputPer1M": 12,
-      "cachedInputPer1M": 0.5,
-      "cacheWritePer1M": 4,
-      "batchDiscountPct": 40,
-      "contextWindow": 1000000
-    },
-    {
       "id": "qwen4-max",
       "name": "Qwen4 Max",
       "provider": "Qwen (Hosted)",
@@ -252,6 +240,18 @@
       "cacheWritePer1M": 1.7813,
       "batchDiscountPct": 40,
       "contextWindow": 1000000
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B A3B",
+      "provider": "Qwen (Hosted)",
+      "tier": "open_weights_hosted",
+      "inputPer1M": 0.06,
+      "outputPer1M": 0.36,
+      "cachedInputPer1M": 0.003,
+      "cacheWritePer1M": 0.06,
+      "batchDiscountPct": 40,
+      "contextWindow": 1048576
     }
   ],
   "gpus": [

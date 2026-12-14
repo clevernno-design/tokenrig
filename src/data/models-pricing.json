@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-12",
+  "lastUpdated": "2026-12-14",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -174,11 +174,11 @@
       "name": "DeepSeek V4.1 Flash",
       "provider": "DeepSeek",
       "tier": "fast_mini",
-      "inputPer1M": 0.28,
-      "outputPer1M": 0.42,
-      "cachedInputPer1M": 0.028,
-      "cacheWritePer1M": 0.28,
-      "batchDiscountPct": 82,
+      "inputPer1M": 0.05,
+      "outputPer1M": 0.48,
+      "cachedInputPer1M": 0.018,
+      "cacheWritePer1M": 0.05,
+      "batchDiscountPct": 50,
       "contextWindow": 1048576
     },
     {

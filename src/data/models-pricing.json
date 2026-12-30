@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-26",
+  "lastUpdated": "2026-12-30",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -230,6 +230,18 @@
       "contextWindow": 1310720
     },
     {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B A3B",
+      "provider": "Qwen (Hosted)",
+      "tier": "open_weights_hosted",
+      "inputPer1M": 0.06,
+      "outputPer1M": 0.36,
+      "cachedInputPer1M": 0.003,
+      "cacheWritePer1M": 0.06,
+      "batchDiscountPct": 50,
+      "contextWindow": 1048576
+    },
+    {
       "id": "qwen4-35b-a3b:tee",
       "name": "Qwen4 35B A3B (TEE)",
       "provider": "Qwen (Hosted)",
@@ -239,18 +251,6 @@
       "cachedInputPer1M": 0.0014,
       "cacheWritePer1M": 0.029,
       "batchDiscountPct": 40,
-      "contextWindow": 1048576
-    },
-    {
-      "id": "qwen4-35b-a3b",
-      "name": "Qwen4 35B A3B",
-      "provider": "Qwen (Hosted)",
-      "tier": "open_weights_hosted",
-      "inputPer1M": 0.02,
-      "outputPer1M": 0.15,
-      "cachedInputPer1M": 0.01,
-      "cacheWritePer1M": 0.02,
-      "batchDiscountPct": 50,
       "contextWindow": 1048576
     }
   ],

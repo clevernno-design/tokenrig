@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-12-31",
+  "lastUpdated": "2027-01-01",
   "pricingSource": "Live Synced (LiteLLM + OpenRouter)",
   "defaults": {
     "electricityKwhUSD": 0.16,
@@ -150,10 +150,10 @@
       "name": "Gemini 3.8 Flash",
       "provider": "Google",
       "tier": "fast_mini",
-      "inputPer1M": 0.75,
-      "outputPer1M": 3.75,
-      "cachedInputPer1M": 0.075,
-      "cacheWritePer1M": 0.075,
+      "inputPer1M": 1.5,
+      "outputPer1M": 7.5,
+      "cachedInputPer1M": 0.15,
+      "cacheWritePer1M": 0.15,
       "batchDiscountPct": 50,
       "contextWindow": 1048576
     },
